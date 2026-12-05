@@ -35,6 +35,12 @@ def test_normalize_explicit_nulls_and_preserves_all_cme_analyses():
     assert len(ds.cme_analyses) == 3
     first = ds.cme_analyses[0]
     assert first.latitude == 0.0  # 0.0 is NOT converted to None
+    assert first.as_of_basis == "submission_time"
+    assert cme.as_of_basis == "fallback_lag"
+    assert len(first.enlil_list) == 2
+    assert first.enlil_list[0].estimated_duration is None
+    assert first.enlil_list[0].kp_90 is None
+    assert first.enlil_list[0].kp_18 == 4
     assert ds.cme_analyses[2].latitude is None
     assert ds.cme_analyses[2].half_angle is None  # empty string -> None
     assert ds.flares[0].end_time is None
@@ -44,7 +50,12 @@ def test_as_of_filtering_never_leaks_later_analyses_or_events(tmp_path: Path):
     snap_dir = tmp_path / "snapshots"
     build_snapshot_from_payloads(_sample_payloads(), out_dir=snap_dir)
 
-    # At 16:00Z on Nov 9: only the 14:00Z analysis is known; 19:00Z & Nov 10 analyses must not leak.
+    # At 16:00Z on Nov 9:
+    # - 14:00Z analysis is visible (submission_time <= 16:00Z), and only its 15:00Z Enlil run
+    #   (not the 18:00Z Enlil run) is visible!
+    # - CME (startTime 12:00Z, no submissionTime, default lag 4h -> 16:00Z) is visible.
+    # - FLR (beginTime 11:30Z, no submissionTime, default lag 1h -> 12:30Z) is visible.
+    # - SEP (eventTime 13:15Z, no submissionTime, default lag 1h -> 14:15Z) is visible.
     t_early = datetime(2023, 11, 9, 16, 0, tzinfo=timezone.utc)
     analyses_early = query_cme_analyses(
         as_of=t_early,
@@ -53,23 +64,46 @@ def test_as_of_filtering_never_leaks_later_analyses_or_events(tmp_path: Path):
         offline=True,
     )
     assert [a.speed for a in analyses_early] == [650.0]
+    assert len(analyses_early[0].enlil_list) == 1
+    assert analyses_early[0].enlil_list[0].model_completion_time == datetime(
+        2023, 11, 9, 15, 0, tzinfo=timezone.utc
+    )
     assert len(query_cmes(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
     assert len(query_flares(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
     assert len(query_seps(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
     assert query_ips(as_of=t_early, snapshot_dir=snap_dir, offline=True) == []
     assert query_storms(as_of=t_early, snapshot_dir=snap_dir, offline=True) == []
 
-    # At 10:00Z on Nov 12: GST is visible, but only the 09:00Z Kp reading (not 15:00Z).
+    # At 10:00Z on Nov 12:
+    # - GST (startTime 09:00Z, no submissionTime, default lag 3h -> 12:00Z) is NOT visible yet!
+    # - IPS (eventTime 06:10Z, no submissionTime, default lag 2h -> 08:10Z) IS visible.
     t_mid = datetime(2023, 11, 12, 10, 0, tzinfo=timezone.utc)
-    storms_mid = query_storms(as_of=t_mid, snapshot_dir=snap_dir, offline=True)
-    assert len(storms_mid) == 1
-    assert [k.kp_index for k in storms_mid[0].all_kp_index] == [5.33]
+    assert len(query_ips(as_of=t_mid, snapshot_dir=snap_dir, offline=True)) == 1
+    assert query_storms(as_of=t_mid, snapshot_dir=snap_dir, offline=True) == []
 
-    # At 00:00Z on Nov 13: all 3 analyses and both Kp readings are visible.
+    # At 12:30Z on Nov 12: GST is now visible, with only the 09:00Z Kp reading (not 15:00Z).
+    t_gst = datetime(2023, 11, 12, 12, 30, tzinfo=timezone.utc)
+    storms_gst = query_storms(as_of=t_gst, snapshot_dir=snap_dir, offline=True)
+    assert len(storms_gst) == 1
+    assert [k.kp_index for k in storms_gst[0].all_kp_index] == [5.33]
+
+    # At 00:00Z on Nov 13: all 3 analyses, both Enlil runs, and both Kp readings are visible.
     t_late = datetime(2023, 11, 13, 0, 0, tzinfo=timezone.utc)
     ds_late = load_dataset(as_of=t_late, snapshot_dir=snap_dir, offline=True)
     assert len(ds_late.cme_analyses) == 3
+    assert len(ds_late.cme_analyses[0].enlil_list) == 2
     assert len(ds_late.storms[0].all_kp_index) == 2
+
+
+def test_missing_submission_time_uses_lag_not_raw_event_time(tmp_path: Path):
+    """A record with event_time < as_of but event_time + lag > as_of must be excluded."""
+    snap_dir = tmp_path / "snapshots"
+    build_snapshot_from_payloads(_sample_payloads(), out_dir=snap_dir)
+
+    # CME start_time is 12:00Z with no submission_time; default CME lag is 4h -> 16:00Z.
+    # At 14:00Z, event_time < as_of, but lagged time (16:00Z) > as_of -> excluded.
+    t_before_lag = datetime(2023, 11, 9, 14, 0, tzinfo=timezone.utc)
+    assert query_cmes(as_of=t_before_lag, snapshot_dir=snap_dir, offline=True) == []
 
 
 def test_as_of_rejects_naive_datetime(tmp_path: Path):

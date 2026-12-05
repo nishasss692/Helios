@@ -10,7 +10,8 @@ Anything here is an **assumption, not a learned result**. Show these in the UI a
 | DONKI speed uncertainty | 10% | `Priors.v0_rel_sigma` | Heuristic |
 | SEP-angle thresholds | degraded < ~5 deg, severe < ~2-3 deg | geometry config | Mission-specific; anchor to a published source before claiming |
 | Link-risk weights k_i (geom, los_cme, local, ground) | TBD (versioned config) | `core/risk_scheduler` | Heuristic; run sensitivity sweep |
-| Mars Nov 2023 conjunction dates | verify vs NASA announcement | `tests/physics` | Do not hard-code without a source |
+| Mars Nov 2023 conjunction dates | 2023-11-11 to 2023-11-25 (moratorium) | `tests/physics` | Verified vs NASA JPL announcement: https://www.jpl.nasa.gov/news/nasas-mars-fleet-will-still-conduct-science-while-lying-low/ |
+| DONKI fallback publication lags | CME 4h, CMEAnalysis 4h, IPS 2h, FLR 1h, GST 3h, SEP 1h | `core/ingestion/config.py` | Conservative heuristic lags applied when `submissionTime` is missing (`as_of_basis="fallback_lag"`) |
 | Station sites | 3 deep-space sites ~120 deg apart | geometry config | Configurable |
 
 Honesty rules: missions and job queues are synthetic; no claim that k_i are fitted; report sample sizes; report results where HELIOS loses.

@@ -1,3 +1,4 @@
+from .config import PublicationLagConfig
 from .donki import DONKI_ENDPOINTS, DonkiClient, DonkiClientError
 from .loader import (
     load_dataset,
@@ -8,14 +9,26 @@ from .loader import (
     query_seps,
     query_storms,
 )
-from .normalize import CME, FLR, GST, IPS, SEP, CMEAnalysis, KpIndex, NormalizedDataset
+from .normalize import (
+    CME,
+    FLR,
+    GST,
+    IPS,
+    SEP,
+    CMEAnalysis,
+    EnlilSimulation,
+    KpIndex,
+    NormalizedDataset,
+)
 
 __all__ = [
+    "PublicationLagConfig",
     "DONKI_ENDPOINTS",
     "DonkiClient",
     "DonkiClientError",
     "CME",
     "CMEAnalysis",
+    "EnlilSimulation",
     "IPS",
     "FLR",
     "GST",

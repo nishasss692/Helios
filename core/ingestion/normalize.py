@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.contracts.common import UTCDatetime
+
+AsOfBasis = Literal["submission_time", "fallback_lag"]
 
 
 def _clean_str(value: Any) -> str | None:
@@ -104,12 +106,29 @@ class CME(_InternalModel):
     note: str | None = None
     link: str | None = None
     submission_time: UTCDatetime | None = None
+    as_of_basis: AsOfBasis
     linked_events: list[str] = Field(default_factory=list)
+
+
+class EnlilSimulation(_InternalModel):
+    model_completion_time: UTCDatetime | None = None
+    au: float | None = None
+    estimated_shock_arrival_time: UTCDatetime | None = None
+    estimated_duration: float | None = None
+    rmin_par: float | None = None
+    kp_18: int | None = None
+    kp_90: int | None = None
+    kp_135: int | None = None
+    kp_180: int | None = None
+    is_earth_associated: bool | None = None
+    link: str | None = None
+    impact_list: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CMEAnalysis(_InternalModel):
     associated_cme_id: str | None = None
     submission_time: UTCDatetime | None = None
+    as_of_basis: AsOfBasis
     time21_5: UTCDatetime | None = None
     latitude: float | None = None
     longitude: float | None = None
@@ -121,7 +140,7 @@ class CMEAnalysis(_InternalModel):
     catalog: str | None = None
     note: str | None = None
     link: str | None = None
-    enlil_list: list[dict[str, Any]] = Field(default_factory=list)
+    enlil_list: list[EnlilSimulation] = Field(default_factory=list)
 
 
 class IPS(_InternalModel):
@@ -130,6 +149,7 @@ class IPS(_InternalModel):
     location: str | None = None
     event_time: UTCDatetime
     submission_time: UTCDatetime | None = None
+    as_of_basis: AsOfBasis
     instruments: list[str] = Field(default_factory=list)
     linked_events: list[str] = Field(default_factory=list)
     link: str | None = None
@@ -144,6 +164,7 @@ class FLR(_InternalModel):
     source_location: str | None = None
     active_region_num: int | None = None
     submission_time: UTCDatetime | None = None
+    as_of_basis: AsOfBasis
     instruments: list[str] = Field(default_factory=list)
     linked_events: list[str] = Field(default_factory=list)
     note: str | None = None
@@ -160,6 +181,7 @@ class GST(_InternalModel):
     gst_id: str
     start_time: UTCDatetime
     submission_time: UTCDatetime | None = None
+    as_of_basis: AsOfBasis
     all_kp_index: list[KpIndex] = Field(default_factory=list)
     linked_events: list[str] = Field(default_factory=list)
     link: str | None = None
@@ -169,6 +191,7 @@ class SEP(_InternalModel):
     sep_id: str
     event_time: UTCDatetime
     submission_time: UTCDatetime | None = None
+    as_of_basis: AsOfBasis
     instruments: list[str] = Field(default_factory=list)
     linked_events: list[str] = Field(default_factory=list)
     link: str | None = None
@@ -183,6 +206,10 @@ class NormalizedDataset(_InternalModel):
     seps: list[SEP] = Field(default_factory=list)
 
 
+def _as_of_basis(submission_time: datetime | None) -> AsOfBasis:
+    return "submission_time" if submission_time is not None else "fallback_lag"
+
+
 def normalize_cme(raw: dict[str, Any]) -> tuple[CME, list[CMEAnalysis]]:
     """Normalize one DONKI /CME record and extract all nested CMEAnalysis records."""
     activity_id = _clean_str(raw.get("activityID"))
@@ -190,6 +217,7 @@ def normalize_cme(raw: dict[str, Any]) -> tuple[CME, list[CMEAnalysis]]:
     if activity_id is None or start_time is None:
         raise ValueError("DONKI CME record missing required activityID or startTime")
 
+    submission_time = _parse_dt(raw.get("submissionTime"))
     cme = CME(
         activity_id=activity_id,
         catalog=_clean_str(raw.get("catalog")),
@@ -198,7 +226,8 @@ def normalize_cme(raw: dict[str, Any]) -> tuple[CME, list[CMEAnalysis]]:
         active_region_num=_clean_int(raw.get("activeRegionNum")),
         note=_clean_str(raw.get("note")),
         link=_clean_str(raw.get("link")),
-        submission_time=_parse_dt(raw.get("submissionTime")),
+        submission_time=submission_time,
+        as_of_basis=_as_of_basis(submission_time),
         linked_events=_extract_linked_ids(raw),
     )
     analyses: list[CMEAnalysis] = []
@@ -208,6 +237,25 @@ def normalize_cme(raw: dict[str, Any]) -> tuple[CME, list[CMEAnalysis]]:
     return cme, analyses
 
 
+def normalize_enlil(raw: dict[str, Any]) -> EnlilSimulation:
+    """Normalize one DONKI ``enlilList`` entry with explicit nulls."""
+    impact_raw = raw.get("impactList") or []
+    return EnlilSimulation(
+        model_completion_time=_parse_dt(raw.get("modelCompletionTime")),
+        au=_clean_float(raw.get("au")),
+        estimated_shock_arrival_time=_parse_dt(raw.get("estimatedShockArrivalTime")),
+        estimated_duration=_clean_float(raw.get("estimatedDuration")),
+        rmin_par=_clean_float(raw.get("rmin_par")),
+        kp_18=_clean_int(raw.get("kp_18")),
+        kp_90=_clean_int(raw.get("kp_90")),
+        kp_135=_clean_int(raw.get("kp_135")),
+        kp_180=_clean_int(raw.get("kp_180")),
+        is_earth_associated=_clean_bool(raw.get("isEarthAssociated")),
+        link=_clean_str(raw.get("link")),
+        impact_list=[i for i in impact_raw if isinstance(i, dict)],
+    )
+
+
 def normalize_cme_analysis(raw: dict[str, Any], parent_cme_id: str | None = None) -> CMEAnalysis:
     """Normalize one DONKI CMEAnalysis record, preserving its submissionTime."""
     associated_id = (
@@ -215,11 +263,15 @@ def normalize_cme_analysis(raw: dict[str, Any], parent_cme_id: str | None = None
         or _clean_str(raw.get("activityID"))
         or parent_cme_id
     )
-    enlil_raw = raw.get("enlilList") or []
-    enlil_list = [e for e in enlil_raw if isinstance(e, dict)]
+    submission_time = _parse_dt(raw.get("submissionTime"))
+    enlil_list = sorted(
+        (normalize_enlil(e) for e in (raw.get("enlilList") or []) if isinstance(e, dict)),
+        key=lambda e: e.model_completion_time or datetime.min.replace(tzinfo=timezone.utc),
+    )
     return CMEAnalysis(
         associated_cme_id=associated_id,
-        submission_time=_parse_dt(raw.get("submissionTime")),
+        submission_time=submission_time,
+        as_of_basis=_as_of_basis(submission_time),
         time21_5=_parse_dt(raw.get("time21_5")),
         latitude=_clean_float(raw.get("latitude")),
         longitude=_clean_float(raw.get("longitude")),
@@ -240,12 +292,14 @@ def normalize_ips(raw: dict[str, Any]) -> IPS:
     event_time = _parse_dt(raw.get("eventTime"))
     if activity_id is None or event_time is None:
         raise ValueError("DONKI IPS record missing required activityID or eventTime")
+    submission_time = _parse_dt(raw.get("submissionTime"))
     return IPS(
         activity_id=activity_id,
         catalog=_clean_str(raw.get("catalog")),
         location=_clean_str(raw.get("location")),
         event_time=event_time,
-        submission_time=_parse_dt(raw.get("submissionTime")),
+        submission_time=submission_time,
+        as_of_basis=_as_of_basis(submission_time),
         instruments=_extract_instruments(raw),
         linked_events=_extract_linked_ids(raw),
         link=_clean_str(raw.get("link") or raw.get("activityLink")),
@@ -257,6 +311,7 @@ def normalize_flr(raw: dict[str, Any]) -> FLR:
     begin_time = _parse_dt(raw.get("beginTime"))
     if flr_id is None or begin_time is None:
         raise ValueError("DONKI FLR record missing required flrID or beginTime")
+    submission_time = _parse_dt(raw.get("submissionTime"))
     return FLR(
         flr_id=flr_id,
         begin_time=begin_time,
@@ -265,7 +320,8 @@ def normalize_flr(raw: dict[str, Any]) -> FLR:
         class_type=_clean_str(raw.get("classType")),
         source_location=_clean_str(raw.get("sourceLocation")),
         active_region_num=_clean_int(raw.get("activeRegionNum")),
-        submission_time=_parse_dt(raw.get("submissionTime")),
+        submission_time=submission_time,
+        as_of_basis=_as_of_basis(submission_time),
         instruments=_extract_instruments(raw),
         linked_events=_extract_linked_ids(raw),
         note=_clean_str(raw.get("note")),
@@ -287,10 +343,12 @@ def normalize_gst(raw: dict[str, Any]) -> GST:
         if obs is not None and val is not None:
             kps.append(KpIndex(observed_time=obs, kp_index=val, source=_clean_str(item.get("source"))))
     kps.sort(key=lambda k: k.observed_time)
+    submission_time = _parse_dt(raw.get("submissionTime"))
     return GST(
         gst_id=gst_id,
         start_time=start_time,
-        submission_time=_parse_dt(raw.get("submissionTime")),
+        submission_time=submission_time,
+        as_of_basis=_as_of_basis(submission_time),
         all_kp_index=kps,
         linked_events=_extract_linked_ids(raw),
         link=_clean_str(raw.get("link")),
@@ -302,10 +360,12 @@ def normalize_sep(raw: dict[str, Any]) -> SEP:
     event_time = _parse_dt(raw.get("eventTime"))
     if sep_id is None or event_time is None:
         raise ValueError("DONKI SEP record missing required sepID or eventTime")
+    submission_time = _parse_dt(raw.get("submissionTime"))
     return SEP(
         sep_id=sep_id,
         event_time=event_time,
-        submission_time=_parse_dt(raw.get("submissionTime")),
+        submission_time=submission_time,
+        as_of_basis=_as_of_basis(submission_time),
         instruments=_extract_instruments(raw),
         linked_events=_extract_linked_ids(raw),
         link=_clean_str(raw.get("link")),

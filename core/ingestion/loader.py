@@ -2,12 +2,14 @@
 
 Timestamp used for ``as_of`` filtering per record type (records without a known timestamp <= as_of
 are excluded so later-published information never leaks):
-- ``CME``: ``submission_time`` if present, otherwise ``start_time``
-- ``CMEAnalysis``: ``submission_time`` if present, otherwise ``time21_5``
-- ``IPS``: ``submission_time`` if present, otherwise ``event_time``
-- ``FLR``: ``submission_time`` if present, otherwise ``begin_time``
-- ``GST``: ``submission_time`` if present, otherwise ``start_time`` (plus ``all_kp_index`` filtered by ``observed_time <= as_of``)
-- ``SEP``: ``submission_time`` if present, otherwise ``event_time``
+- ``CME``: ``submission_time`` if present, else ``start_time + lag_config.lag_for("CME")``
+- ``CMEAnalysis``: ``submission_time`` if present, else ``time21_5 + lag_config.lag_for("CMEAnalysis")``
+  (plus ``enlil_list`` filtered by ``model_completion_time <= as_of``)
+- ``IPS``: ``submission_time`` if present, else ``event_time + lag_config.lag_for("IPS")``
+- ``FLR``: ``submission_time`` if present, else ``begin_time + lag_config.lag_for("FLR")``
+- ``GST``: ``submission_time`` if present, else ``start_time + lag_config.lag_for("GST")``
+  (plus ``all_kp_index`` filtered by ``observed_time <= as_of``)
+- ``SEP``: ``submission_time`` if present, else ``event_time + lag_config.lag_for("SEP")``
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.ingestion.config import PublicationLagConfig
 from core.ingestion.donki import DONKI_ENDPOINTS
 from core.ingestion.normalize import (
     CME,
@@ -45,6 +48,19 @@ def _is_offline(offline: bool | None) -> bool:
     return os.environ.get("HELIOS_OFFLINE") == "1"
 
 
+def _effective_pub_time(
+    submission_time: datetime | None,
+    event_time: datetime | None,
+    kind: str,
+    lag_config: PublicationLagConfig,
+) -> datetime | None:
+    if submission_time is not None:
+        return submission_time
+    if event_time is None:
+        return None
+    return event_time + lag_config.lag_for(kind)
+
+
 def _load_unfiltered_dataset(
     snapshot_dir: Path = DEFAULT_SNAPSHOT_DIR,
     raw_dir: Path = DEFAULT_RAW_DIR,
@@ -72,25 +88,58 @@ def load_dataset(
     snapshot_dir: Path = DEFAULT_SNAPSHOT_DIR,
     raw_dir: Path = DEFAULT_RAW_DIR,
     offline: bool | None = None,
+    lag_config: PublicationLagConfig | None = None,
 ) -> NormalizedDataset:
     """Load normalized DONKI records visible at or before ``as_of``."""
     cutoff = _require_utc(as_of)
+    lags = lag_config or PublicationLagConfig()
     ds = _load_unfiltered_dataset(snapshot_dir=snapshot_dir, raw_dir=raw_dir, offline=offline)
 
-    cmes = [c for c in ds.cmes if (c.submission_time or c.start_time) <= cutoff]
-    analyses = [
-        a
-        for a in ds.cme_analyses
-        if (ts := (a.submission_time or a.time21_5)) is not None and ts <= cutoff
+    cmes = [
+        c
+        for c in ds.cmes
+        if (ts := _effective_pub_time(c.submission_time, c.start_time, "CME", lags)) is not None
+        and ts <= cutoff
     ]
-    ips = [s for s in ds.ips if (s.submission_time or s.event_time) <= cutoff]
-    flares = [f for f in ds.flares if (f.submission_time or f.begin_time) <= cutoff]
+    analyses = [
+        a.model_copy(
+            update={
+                "enlil_list": [
+                    e
+                    for e in a.enlil_list
+                    if e.model_completion_time is not None and e.model_completion_time <= cutoff
+                ]
+            }
+        )
+        for a in ds.cme_analyses
+        if (ts := _effective_pub_time(a.submission_time, a.time21_5, "CMEAnalysis", lags))
+        is not None
+        and ts <= cutoff
+    ]
+    ips = [
+        s
+        for s in ds.ips
+        if (ts := _effective_pub_time(s.submission_time, s.event_time, "IPS", lags)) is not None
+        and ts <= cutoff
+    ]
+    flares = [
+        f
+        for f in ds.flares
+        if (ts := _effective_pub_time(f.submission_time, f.begin_time, "FLR", lags)) is not None
+        and ts <= cutoff
+    ]
     storms = [
         g.model_copy(update={"all_kp_index": [k for k in g.all_kp_index if k.observed_time <= cutoff]})
         for g in ds.storms
-        if (g.submission_time or g.start_time) <= cutoff
+        if (ts := _effective_pub_time(g.submission_time, g.start_time, "GST", lags)) is not None
+        and ts <= cutoff
     ]
-    seps = [p for p in ds.seps if (p.submission_time or p.event_time) <= cutoff]
+    seps = [
+        p
+        for p in ds.seps
+        if (ts := _effective_pub_time(p.submission_time, p.event_time, "SEP", lags)) is not None
+        and ts <= cutoff
+    ]
 
     return NormalizedDataset(
         cmes=cmes,

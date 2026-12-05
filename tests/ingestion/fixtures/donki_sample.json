@@ -1,4 +1,5 @@
 {
+  "_synthetic": true,
   "CME": [
     {
       "activityID": "2023-11-09T12:00:00-CME-001",
@@ -24,7 +25,27 @@
           "isMostAccurate": false,
           "levelOfData": 1,
           "catalog": "M2M_CATALOG",
-          "note": "Initial estimate"
+          "note": "Initial estimate",
+          "enlilList": [
+            {
+              "modelCompletionTime": "2023-11-09T15:00Z",
+              "au": 1.0,
+              "estimatedShockArrivalTime": "2023-11-12T06:00Z",
+              "estimatedDuration": null,
+              "rmin_par": 0.04,
+              "kp_18": 4,
+              "kp_90": null,
+              "kp_135": 3,
+              "kp_180": 2,
+              "isEarthAssociated": true
+            },
+            {
+              "modelCompletionTime": "2023-11-09T18:00Z",
+              "au": 1.0,
+              "estimatedShockArrivalTime": "2023-11-12T05:30Z",
+              "isEarthAssociated": true
+            }
+          ]
         },
         {
           "associatedCMEID": "2023-11-09T12:00:00-CME-001",
