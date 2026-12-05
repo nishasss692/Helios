@@ -4,7 +4,7 @@ Anything here is an **assumption, not a learned result**. Show these in the UI a
 
 | Item | Default | Where | Status / rationale |
 |---|---|---|---|
-| DBM start distance r0 | 20 solar radii | `core/physics/dbm.py` | Common DBM convention; cite source in report |
+| DBM start distance r0 | 21.5 solar radii | `core/physics/dbm.py` | Matches DONKI `time21_5` reference height (configurable via `r0` / `r0_km`) |
 | gamma prior | log-uniform 0.1e-7 to 2e-7 1/km | `Priors` | Literature range; to be calibrated on matched events |
 | Solar wind w prior | N(400, 50) km/s, clipped 250-700 | `Priors` | Heuristic; calibrate |
 | DONKI speed uncertainty | 10% | `Priors.v0_rel_sigma` | Heuristic |

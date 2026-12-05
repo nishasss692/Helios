@@ -7,6 +7,8 @@ Closed form (s = sign(v0 - w), D = |v0 - w|):
     r(t) = (s/gamma) * ln(1 + gamma*D*t) + w*t + r0
 
 Units: km, s, km/s, gamma in 1/km. Typical gamma ~ 0.1e-7 .. 2e-7 1/km; w ~ 300-600 km/s.
+Default start distance r0 = 21.5 solar radii (matching DONKI's ``time21_5`` reference height),
+configurable via ``r0`` / ``r0_km``.
 Arrival time has no closed-form inverse, so we solve r(t) = D_target with a vectorised bisection
 (r(t) is strictly increasing, and v(t) >= min(v0, w) gives a guaranteed upper bracket).
 """
@@ -18,7 +20,8 @@ import numpy as np
 
 AU_KM = 149_597_870.7
 R_SUN_KM = 695_700.0
-DEFAULT_R0_KM = 20.0 * R_SUN_KM
+DEFAULT_R0_RS = 21.5
+DEFAULT_R0_KM = DEFAULT_R0_RS * R_SUN_KM
 
 
 def position_km(t_s, v0, w, gamma, r0=DEFAULT_R0_KM):

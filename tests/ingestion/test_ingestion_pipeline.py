@@ -1,0 +1,131 @@
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from core.ingestion.loader import (
+    load_dataset,
+    query_cme_analyses,
+    query_cmes,
+    query_flares,
+    query_ips,
+    query_seps,
+    query_storms,
+)
+from core.ingestion.normalize import normalize_payloads
+from core.ingestion.raw_store import load_raw_envelopes, save_raw_response
+from core.ingestion.snapshot import build_snapshot_from_payloads, build_snapshot_from_raw
+
+FIXTURE_PATH = Path(__file__).parent / "fixtures" / "donki_sample.json"
+
+
+def _sample_payloads() -> dict:
+    return json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+
+
+def test_normalize_explicit_nulls_and_preserves_all_cme_analyses():
+    ds = normalize_payloads(_sample_payloads())
+    assert len(ds.cmes) == 1
+    cme = ds.cmes[0]
+    assert cme.source_location is None  # empty string -> None
+    assert cme.active_region_num is None
+
+    # All 3 analyses (2 nested + 1 standalone) are preserved with their submission_time
+    assert len(ds.cme_analyses) == 3
+    first = ds.cme_analyses[0]
+    assert first.latitude == 0.0  # 0.0 is NOT converted to None
+    assert ds.cme_analyses[2].latitude is None
+    assert ds.cme_analyses[2].half_angle is None  # empty string -> None
+    assert ds.flares[0].end_time is None
+
+
+def test_as_of_filtering_never_leaks_later_analyses_or_events(tmp_path: Path):
+    snap_dir = tmp_path / "snapshots"
+    build_snapshot_from_payloads(_sample_payloads(), out_dir=snap_dir)
+
+    # At 16:00Z on Nov 9: only the 14:00Z analysis is known; 19:00Z & Nov 10 analyses must not leak.
+    t_early = datetime(2023, 11, 9, 16, 0, tzinfo=timezone.utc)
+    analyses_early = query_cme_analyses(
+        as_of=t_early,
+        cme_id="2023-11-09T12:00:00-CME-001",
+        snapshot_dir=snap_dir,
+        offline=True,
+    )
+    assert [a.speed for a in analyses_early] == [650.0]
+    assert len(query_cmes(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
+    assert len(query_flares(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
+    assert len(query_seps(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
+    assert query_ips(as_of=t_early, snapshot_dir=snap_dir, offline=True) == []
+    assert query_storms(as_of=t_early, snapshot_dir=snap_dir, offline=True) == []
+
+    # At 10:00Z on Nov 12: GST is visible, but only the 09:00Z Kp reading (not 15:00Z).
+    t_mid = datetime(2023, 11, 12, 10, 0, tzinfo=timezone.utc)
+    storms_mid = query_storms(as_of=t_mid, snapshot_dir=snap_dir, offline=True)
+    assert len(storms_mid) == 1
+    assert [k.kp_index for k in storms_mid[0].all_kp_index] == [5.33]
+
+    # At 00:00Z on Nov 13: all 3 analyses and both Kp readings are visible.
+    t_late = datetime(2023, 11, 13, 0, 0, tzinfo=timezone.utc)
+    ds_late = load_dataset(as_of=t_late, snapshot_dir=snap_dir, offline=True)
+    assert len(ds_late.cme_analyses) == 3
+    assert len(ds_late.storms[0].all_kp_index) == 2
+
+
+def test_as_of_rejects_naive_datetime(tmp_path: Path):
+    with pytest.raises(ValueError, match="UTC"):
+        load_dataset(as_of=datetime(2023, 11, 9, 16, 0), snapshot_dir=tmp_path, offline=True)
+
+
+def test_offline_env_reads_only_snapshot_dir(monkeypatch, tmp_path: Path):
+    raw_dir = tmp_path / "raw"
+    snap_dir = tmp_path / "snapshots"
+    payloads = _sample_payloads()
+    save_raw_response(
+        endpoint="CME",
+        params={"startDate": "2023-11-09", "endDate": "2023-11-10", "api_key": "SECRET"},
+        payload=payloads["CME"],
+        raw_dir=raw_dir,
+        fetched_at=datetime(2023, 11, 10, 0, 0, tzinfo=timezone.utc),
+    )
+
+    monkeypatch.setenv("HELIOS_OFFLINE", "1")
+    with pytest.raises(FileNotFoundError):
+        load_dataset(
+            as_of=datetime(2023, 11, 10, 0, 0, tzinfo=timezone.utc),
+            snapshot_dir=snap_dir,
+            raw_dir=raw_dir,
+        )
+
+
+def test_raw_store_immutable_and_snapshot_deterministic_lf(tmp_path: Path):
+    payloads = _sample_payloads()
+    raw1 = tmp_path / "raw1"
+    raw2 = tmp_path / "raw2"
+
+    for ep, data in payloads.items():
+        p = save_raw_response(
+            endpoint=ep,
+            params={"startDate": "2023-11-09", "endDate": "2023-11-12", "api_key": "SECRET"},
+            payload=data,
+            raw_dir=raw1,
+            fetched_at=datetime(2023, 11, 12, 18, 0, tzinfo=timezone.utc),
+        )
+        assert "SECRET" not in p.read_text(encoding="utf-8")
+        save_raw_response(
+            endpoint=ep,
+            params={"startDate": "2023-11-09", "endDate": "2023-11-12", "api_key": "SECRET"},
+            payload=data,
+            raw_dir=raw2,
+            fetched_at=datetime(2023, 11, 13, 9, 0, tzinfo=timezone.utc),
+        )
+
+    assert len(load_raw_envelopes(raw1, endpoint="CME")) == 1
+    snap1 = build_snapshot_from_raw(raw1, tmp_path / "s1")
+    snap2 = build_snapshot_from_raw(raw2, tmp_path / "s2")
+
+    b1 = snap1.read_bytes()
+    b2 = snap2.read_bytes()
+    assert b1 == b2
+    assert b"\r\n" not in b1
+    assert b"fetched_at" not in b1

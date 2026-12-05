@@ -1,0 +1,378 @@
+"""Normalize raw NASA DONKI payloads into typed internal models with explicit nulls. OWNER: Person A."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from core.contracts.common import UTCDatetime
+
+
+def _clean_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or text.lower() in {"none", "null", "n/a", "na"}:
+        return None
+    return text
+
+
+def _clean_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = _clean_str(value)
+    if text is None:
+        return None
+    return float(text)
+
+
+def _clean_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    text = _clean_str(value)
+    if text is None:
+        return None
+    return int(float(text))
+
+
+def _clean_bool(value: Any) -> bool | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    text = _clean_str(value)
+    if text is None:
+        return None
+    if text.lower() in {"true", "1", "yes"}:
+        return True
+    if text.lower() in {"false", "0", "no"}:
+        return False
+    return None
+
+
+def _parse_dt(value: Any) -> datetime | None:
+    text = _clean_str(value)
+    if text is None:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    dt = datetime.fromisoformat(text)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _extract_linked_ids(raw: dict[str, Any]) -> list[str]:
+    items = raw.get("linkedEvents") or []
+    ids: list[str] = []
+    for item in items:
+        if isinstance(item, dict):
+            aid = _clean_str(item.get("activityID"))
+            if aid is not None:
+                ids.append(aid)
+    return sorted(set(ids))
+
+
+def _extract_instruments(raw: dict[str, Any]) -> list[str]:
+    items = raw.get("instruments") or []
+    names: list[str] = []
+    for item in items:
+        if isinstance(item, dict):
+            name = _clean_str(item.get("displayName"))
+            if name is not None:
+                names.append(name)
+    return sorted(set(names))
+
+
+class _InternalModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CME(_InternalModel):
+    activity_id: str
+    catalog: str | None = None
+    start_time: UTCDatetime
+    source_location: str | None = None
+    active_region_num: int | None = None
+    note: str | None = None
+    link: str | None = None
+    submission_time: UTCDatetime | None = None
+    linked_events: list[str] = Field(default_factory=list)
+
+
+class CMEAnalysis(_InternalModel):
+    associated_cme_id: str | None = None
+    submission_time: UTCDatetime | None = None
+    time21_5: UTCDatetime | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    half_angle: float | None = None
+    speed: float | None = None
+    type: str | None = None
+    is_most_accurate: bool | None = None
+    level_of_data: int | None = None
+    catalog: str | None = None
+    note: str | None = None
+    link: str | None = None
+    enlil_list: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class IPS(_InternalModel):
+    activity_id: str
+    catalog: str | None = None
+    location: str | None = None
+    event_time: UTCDatetime
+    submission_time: UTCDatetime | None = None
+    instruments: list[str] = Field(default_factory=list)
+    linked_events: list[str] = Field(default_factory=list)
+    link: str | None = None
+
+
+class FLR(_InternalModel):
+    flr_id: str
+    begin_time: UTCDatetime
+    peak_time: UTCDatetime | None = None
+    end_time: UTCDatetime | None = None
+    class_type: str | None = None
+    source_location: str | None = None
+    active_region_num: int | None = None
+    submission_time: UTCDatetime | None = None
+    instruments: list[str] = Field(default_factory=list)
+    linked_events: list[str] = Field(default_factory=list)
+    note: str | None = None
+    link: str | None = None
+
+
+class KpIndex(_InternalModel):
+    observed_time: UTCDatetime
+    kp_index: float
+    source: str | None = None
+
+
+class GST(_InternalModel):
+    gst_id: str
+    start_time: UTCDatetime
+    submission_time: UTCDatetime | None = None
+    all_kp_index: list[KpIndex] = Field(default_factory=list)
+    linked_events: list[str] = Field(default_factory=list)
+    link: str | None = None
+
+
+class SEP(_InternalModel):
+    sep_id: str
+    event_time: UTCDatetime
+    submission_time: UTCDatetime | None = None
+    instruments: list[str] = Field(default_factory=list)
+    linked_events: list[str] = Field(default_factory=list)
+    link: str | None = None
+
+
+class NormalizedDataset(_InternalModel):
+    cmes: list[CME] = Field(default_factory=list)
+    cme_analyses: list[CMEAnalysis] = Field(default_factory=list)
+    ips: list[IPS] = Field(default_factory=list)
+    flares: list[FLR] = Field(default_factory=list)
+    storms: list[GST] = Field(default_factory=list)
+    seps: list[SEP] = Field(default_factory=list)
+
+
+def normalize_cme(raw: dict[str, Any]) -> tuple[CME, list[CMEAnalysis]]:
+    """Normalize one DONKI /CME record and extract all nested CMEAnalysis records."""
+    activity_id = _clean_str(raw.get("activityID"))
+    start_time = _parse_dt(raw.get("startTime"))
+    if activity_id is None or start_time is None:
+        raise ValueError("DONKI CME record missing required activityID or startTime")
+
+    cme = CME(
+        activity_id=activity_id,
+        catalog=_clean_str(raw.get("catalog")),
+        start_time=start_time,
+        source_location=_clean_str(raw.get("sourceLocation")),
+        active_region_num=_clean_int(raw.get("activeRegionNum")),
+        note=_clean_str(raw.get("note")),
+        link=_clean_str(raw.get("link")),
+        submission_time=_parse_dt(raw.get("submissionTime")),
+        linked_events=_extract_linked_ids(raw),
+    )
+    analyses: list[CMEAnalysis] = []
+    for item in raw.get("cmeAnalyses") or []:
+        if isinstance(item, dict):
+            analyses.append(normalize_cme_analysis(item, parent_cme_id=activity_id))
+    return cme, analyses
+
+
+def normalize_cme_analysis(raw: dict[str, Any], parent_cme_id: str | None = None) -> CMEAnalysis:
+    """Normalize one DONKI CMEAnalysis record, preserving its submissionTime."""
+    associated_id = (
+        _clean_str(raw.get("associatedCMEID"))
+        or _clean_str(raw.get("activityID"))
+        or parent_cme_id
+    )
+    enlil_raw = raw.get("enlilList") or []
+    enlil_list = [e for e in enlil_raw if isinstance(e, dict)]
+    return CMEAnalysis(
+        associated_cme_id=associated_id,
+        submission_time=_parse_dt(raw.get("submissionTime")),
+        time21_5=_parse_dt(raw.get("time21_5")),
+        latitude=_clean_float(raw.get("latitude")),
+        longitude=_clean_float(raw.get("longitude")),
+        half_angle=_clean_float(raw.get("halfAngle")),
+        speed=_clean_float(raw.get("speed")),
+        type=_clean_str(raw.get("type")),
+        is_most_accurate=_clean_bool(raw.get("isMostAccurate")),
+        level_of_data=_clean_int(raw.get("levelOfData")),
+        catalog=_clean_str(raw.get("catalog")),
+        note=_clean_str(raw.get("note")),
+        link=_clean_str(raw.get("link")),
+        enlil_list=enlil_list,
+    )
+
+
+def normalize_ips(raw: dict[str, Any]) -> IPS:
+    activity_id = _clean_str(raw.get("activityID"))
+    event_time = _parse_dt(raw.get("eventTime"))
+    if activity_id is None or event_time is None:
+        raise ValueError("DONKI IPS record missing required activityID or eventTime")
+    return IPS(
+        activity_id=activity_id,
+        catalog=_clean_str(raw.get("catalog")),
+        location=_clean_str(raw.get("location")),
+        event_time=event_time,
+        submission_time=_parse_dt(raw.get("submissionTime")),
+        instruments=_extract_instruments(raw),
+        linked_events=_extract_linked_ids(raw),
+        link=_clean_str(raw.get("link") or raw.get("activityLink")),
+    )
+
+
+def normalize_flr(raw: dict[str, Any]) -> FLR:
+    flr_id = _clean_str(raw.get("flrID"))
+    begin_time = _parse_dt(raw.get("beginTime"))
+    if flr_id is None or begin_time is None:
+        raise ValueError("DONKI FLR record missing required flrID or beginTime")
+    return FLR(
+        flr_id=flr_id,
+        begin_time=begin_time,
+        peak_time=_parse_dt(raw.get("peakTime")),
+        end_time=_parse_dt(raw.get("endTime")),
+        class_type=_clean_str(raw.get("classType")),
+        source_location=_clean_str(raw.get("sourceLocation")),
+        active_region_num=_clean_int(raw.get("activeRegionNum")),
+        submission_time=_parse_dt(raw.get("submissionTime")),
+        instruments=_extract_instruments(raw),
+        linked_events=_extract_linked_ids(raw),
+        note=_clean_str(raw.get("note")),
+        link=_clean_str(raw.get("link")),
+    )
+
+
+def normalize_gst(raw: dict[str, Any]) -> GST:
+    gst_id = _clean_str(raw.get("gstID"))
+    start_time = _parse_dt(raw.get("startTime"))
+    if gst_id is None or start_time is None:
+        raise ValueError("DONKI GST record missing required gstID or startTime")
+    kps: list[KpIndex] = []
+    for item in raw.get("allKpIndex") or []:
+        if not isinstance(item, dict):
+            continue
+        obs = _parse_dt(item.get("observedTime"))
+        val = _clean_float(item.get("kpIndex"))
+        if obs is not None and val is not None:
+            kps.append(KpIndex(observed_time=obs, kp_index=val, source=_clean_str(item.get("source"))))
+    kps.sort(key=lambda k: k.observed_time)
+    return GST(
+        gst_id=gst_id,
+        start_time=start_time,
+        submission_time=_parse_dt(raw.get("submissionTime")),
+        all_kp_index=kps,
+        linked_events=_extract_linked_ids(raw),
+        link=_clean_str(raw.get("link")),
+    )
+
+
+def normalize_sep(raw: dict[str, Any]) -> SEP:
+    sep_id = _clean_str(raw.get("sepID"))
+    event_time = _parse_dt(raw.get("eventTime"))
+    if sep_id is None or event_time is None:
+        raise ValueError("DONKI SEP record missing required sepID or eventTime")
+    return SEP(
+        sep_id=sep_id,
+        event_time=event_time,
+        submission_time=_parse_dt(raw.get("submissionTime")),
+        instruments=_extract_instruments(raw),
+        linked_events=_extract_linked_ids(raw),
+        link=_clean_str(raw.get("link")),
+    )
+
+
+def normalize_payloads(by_endpoint: dict[str, list[dict[str, Any]]]) -> NormalizedDataset:
+    """Normalize and deterministically deduplicate/sort payloads across all DONKI endpoints."""
+    cmes_by_id: dict[str, CME] = {}
+    analyses_by_key: dict[tuple[Any, ...], CMEAnalysis] = {}
+    ips_by_id: dict[str, IPS] = {}
+    flares_by_id: dict[str, FLR] = {}
+    storms_by_id: dict[str, GST] = {}
+    seps_by_id: dict[str, SEP] = {}
+
+    for raw in by_endpoint.get("CME", []):
+        cme, nested = normalize_cme(raw)
+        cmes_by_id[cme.activity_id] = cme
+        for a in nested:
+            analyses_by_key[_analysis_key(a)] = a
+
+    for raw in by_endpoint.get("CMEAnalysis", []):
+        a = normalize_cme_analysis(raw)
+        analyses_by_key[_analysis_key(a)] = a
+
+    for raw in by_endpoint.get("IPS", []):
+        item = normalize_ips(raw)
+        ips_by_id[item.activity_id] = item
+
+    for raw in by_endpoint.get("FLR", []):
+        item = normalize_flr(raw)
+        flares_by_id[item.flr_id] = item
+
+    for raw in by_endpoint.get("GST", []):
+        item = normalize_gst(raw)
+        storms_by_id[item.gst_id] = item
+
+    for raw in by_endpoint.get("SEP", []):
+        item = normalize_sep(raw)
+        seps_by_id[item.sep_id] = item
+
+    return NormalizedDataset(
+        cmes=sorted(cmes_by_id.values(), key=lambda x: (x.start_time, x.activity_id)),
+        cme_analyses=sorted(
+            analyses_by_key.values(),
+            key=lambda x: (
+                x.submission_time or x.time21_5 or datetime.min.replace(tzinfo=timezone.utc),
+                x.associated_cme_id or "",
+                x.speed or -1.0,
+            ),
+        ),
+        ips=sorted(ips_by_id.values(), key=lambda x: (x.event_time, x.activity_id)),
+        flares=sorted(flares_by_id.values(), key=lambda x: (x.begin_time, x.flr_id)),
+        storms=sorted(storms_by_id.values(), key=lambda x: (x.start_time, x.gst_id)),
+        seps=sorted(seps_by_id.values(), key=lambda x: (x.event_time, x.sep_id)),
+    )
+
+
+def _analysis_key(a: CMEAnalysis) -> tuple[Any, ...]:
+    return (
+        a.associated_cme_id,
+        a.submission_time.isoformat() if a.submission_time else None,
+        a.time21_5.isoformat() if a.time21_5 else None,
+        a.latitude,
+        a.longitude,
+        a.half_angle,
+        a.speed,
+        a.type,
+        a.catalog,
+    )

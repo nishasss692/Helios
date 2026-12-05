@@ -1,0 +1,102 @@
+{
+  "CME": [
+    {
+      "activityID": "2023-11-09T12:00:00-CME-001",
+      "catalog": "M2M_CATALOG",
+      "startTime": "2023-11-09T12:00Z",
+      "sourceLocation": "",
+      "activeRegionNum": null,
+      "note": "Sample CME with two analyses at different submission times.",
+      "link": "https://kauai.ccmc.gsfc.nasa.gov/DONKI/view/CME/1",
+      "linkedEvents": [
+        { "activityID": "2023-11-09T11:30:00-FLR-001" }
+      ],
+      "cmeAnalyses": [
+        {
+          "associatedCMEID": "2023-11-09T12:00:00-CME-001",
+          "submissionTime": "2023-11-09T14:00Z",
+          "time21_5": "2023-11-09T15:30Z",
+          "latitude": 0.0,
+          "longitude": 15.0,
+          "halfAngle": 30.0,
+          "speed": 650.0,
+          "type": "C",
+          "isMostAccurate": false,
+          "levelOfData": 1,
+          "catalog": "M2M_CATALOG",
+          "note": "Initial estimate"
+        },
+        {
+          "associatedCMEID": "2023-11-09T12:00:00-CME-001",
+          "submissionTime": "2023-11-09T19:00Z",
+          "time21_5": "2023-11-09T15:45Z",
+          "latitude": -2.0,
+          "longitude": 18.0,
+          "halfAngle": 35.0,
+          "speed": 720.0,
+          "type": "C",
+          "isMostAccurate": true,
+          "levelOfData": 1,
+          "catalog": "M2M_CATALOG",
+          "note": "Updated estimate"
+        }
+      ]
+    }
+  ],
+  "CMEAnalysis": [
+    {
+      "associatedCMEID": "2023-11-09T12:00:00-CME-001",
+      "submissionTime": "2023-11-10T02:00Z",
+      "time21_5": "2023-11-09T15:45Z",
+      "latitude": null,
+      "longitude": 18.0,
+      "halfAngle": "",
+      "speed": 740.0,
+      "type": "C",
+      "isMostAccurate": true,
+      "catalog": "M2M_CATALOG"
+    }
+  ],
+  "IPS": [
+    {
+      "activityID": "2023-11-12T06:10:00-IPS-001",
+      "catalog": "M2M_CATALOG",
+      "location": "Earth",
+      "eventTime": "2023-11-12T06:10Z",
+      "instruments": [{ "displayName": "DSCOVR:PLASMAG" }],
+      "linkedEvents": [{ "activityID": "2023-11-09T12:00:00-CME-001" }]
+    }
+  ],
+  "FLR": [
+    {
+      "flrID": "2023-11-09T11:30:00-FLR-001",
+      "beginTime": "2023-11-09T11:30Z",
+      "peakTime": "2023-11-09T11:45Z",
+      "endTime": "",
+      "classType": "M2.1",
+      "sourceLocation": "S02W15",
+      "activeRegionNum": null,
+      "instruments": [{ "displayName": "GOES-16:EXIS" }],
+      "linkedEvents": [{ "activityID": "2023-11-09T12:00:00-CME-001" }]
+    }
+  ],
+  "GST": [
+    {
+      "gstID": "2023-11-12T09:00:00-GST-001",
+      "startTime": "2023-11-12T09:00Z",
+      "allKpIndex": [
+        { "observedTime": "2023-11-12T09:00Z", "kpIndex": 5.33, "source": "NOAA" },
+        { "observedTime": "2023-11-12T15:00Z", "kpIndex": 6.0, "source": "NOAA" }
+      ],
+      "linkedEvents": [{ "activityID": "2023-11-12T06:10:00-IPS-001" }]
+    }
+  ],
+  "SEP": [
+    {
+      "sepID": "2023-11-09T13:15:00-SEP-001",
+      "eventTime": "2023-11-09T13:15Z",
+      "instruments": [{ "displayName": "GOES-16:SEISS" }],
+      "linkedEvents": [{ "activityID": "2023-11-09T11:30:00-FLR-001" }]
+    }
+  ]
+}
