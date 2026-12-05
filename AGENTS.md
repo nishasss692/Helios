@@ -5,7 +5,7 @@ Identify which person's area the task belongs to (see README team split) and sta
 
 ## Non-negotiable rules
 1. **No physics in agents.** Nothing under `server/agents/` computes orbital angles, arrival times, risk, or schedules. It calls tools.
-2. **`as_of` on everything.** Any function reading events/observations/ephemeris takes `as_of` and must ignore later-published data.
+2. **`as_of` on everything.** Any function reading events/observations/ephemeris takes `as_of` and must ignore later-published data. Note: ephemeris geometry (`GeometrySeries`) is exempt from the `as_of` rule because it carries no publication time.
 3. **Contracts are frozen-by-review.** Do not edit `core/contracts/` unless the task explicitly says so; if you must, bump `CONTRACT_VERSION`, update `docs/CONTRACTS.md`, and flag it in the PR for both owners.
 4. **Offline tests.** Tests must pass with no network and no LLM key (`tests/conftest.py` blocks sockets). Mock LLM calls with recorded fixtures.
 5. **Never invent data.** No fabricated CME events, ephemerides, or benchmark numbers. If data is missing, say so and add a TODO.

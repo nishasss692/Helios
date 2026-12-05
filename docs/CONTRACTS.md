@@ -1,4 +1,4 @@
-# Shared contracts (v0.1.0, DRAFT: both people review, then freeze)
+# Shared contracts (v0.1.1, DRAFT: both people review, then freeze)
 
 Source of truth: `core/contracts/*.py` (Pydantic v2, `extra="forbid"`, UTC-aware datetimes only).
 

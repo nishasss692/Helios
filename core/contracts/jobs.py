@@ -36,12 +36,24 @@ class Moratorium(Contract):
     reason: str
     blocks: list[JobType] = [JobType.CRITICAL_COMMAND]
 
+    @model_validator(mode="after")
+    def _window(self) -> "Moratorium":
+        if self.end <= self.start:
+            raise ValueError("moratorium end must be after start")
+        return self
+
 
 class StationCapacity(Contract):
     station: str
     start: UTCDatetime
     end: UTCDatetime
     capacity_mb: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _window(self) -> "StationCapacity":
+        if self.end <= self.start:
+            raise ValueError("station capacity end must be after start")
+        return self
 
 
 class JobQueueConstraints(Contract):

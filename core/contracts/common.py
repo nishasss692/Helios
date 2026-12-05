@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, model_validator
 
-CONTRACT_VERSION = "0.1.0"  # bump on ANY schema change; both devs review (see docs/CONTRACTS.md)
+CONTRACT_VERSION = "0.1.1"  # bump on ANY schema change; both devs review (see docs/CONTRACTS.md)
 
 
 def _require_utc(v: datetime) -> datetime:

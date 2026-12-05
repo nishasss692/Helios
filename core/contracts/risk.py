@@ -22,8 +22,10 @@ class RiskSeries(Contract):
     @model_validator(mode="after")
     def _check(self) -> "RiskSeries":
         n = len(self.hours)
-        for name in ("r_total", "p_geom", "p_los_cme", "p_local", "p_ground"):
+        for name in ("r_total", "p_geom", "p_los_cme", "p_local", "p_ground", "r_total_p05", "r_total_p95"):
             s = getattr(self, name)
+            if s is None:
+                continue
             if len(s) != n:
                 raise ValueError(f"{name} has length {len(s)}, expected {n}")
             if any(not (0.0 <= x <= 1.0) for x in s):

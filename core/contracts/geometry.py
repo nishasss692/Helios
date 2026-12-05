@@ -13,6 +13,18 @@ class ConjunctionWindow(Contract):
     moratorium_start: UTCDatetime | None = None
     moratorium_end: UTCDatetime | None = None
 
+    @model_validator(mode="after")
+    def _windows(self) -> "ConjunctionWindow":
+        if self.end <= self.start:
+            raise ValueError("conjunction window end must be after start")
+        if (
+            self.moratorium_start is not None
+            and self.moratorium_end is not None
+            and self.moratorium_end <= self.moratorium_start
+        ):
+            raise ValueError("moratorium_end must be after moratorium_start")
+        return self
+
 
 class GeometrySeries(Contract):
     mission_id: str

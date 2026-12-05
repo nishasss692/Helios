@@ -4,15 +4,19 @@ import pytest
 from pydantic import ValidationError
 
 from core.contracts import (
+    CONTRACT_VERSION,
     Action,
     Assignment,
+    ConjunctionWindow,
     EnsembleSummary,
     GeometrySeries,
     Job,
     JobType,
+    Moratorium,
     Quantiles,
     RiskSeries,
     SchedulePlan,
+    StationCapacity,
     TimeQuantiles,
 )
 
@@ -62,3 +66,66 @@ def test_ensemble_and_risk_and_plan_roundtrip():
                    expected_value=1.0, loss_prob=0.05, risk_value=0.2, rationale="CME risk window")
     p = SchedulePlan(plan_id="p", mission_id="m", as_of=T0, seed=0, config_version="v0", assignments=[a])
     assert roundtrip(p) == p
+
+
+def test_contract_version_bumped():
+    assert CONTRACT_VERSION == "0.1.1"
+
+
+def test_conjunction_moratorium_and_station_capacity_windows():
+    t1 = T0 + timedelta(hours=1)
+    t2 = T0 + timedelta(hours=2)
+    cw = ConjunctionWindow(start=T0, end=t2, min_sep_deg=1.5, moratorium_start=T0, moratorium_end=t1)
+    assert cw.end > cw.start
+    with pytest.raises(ValidationError):
+        ConjunctionWindow(start=t1, end=T0, min_sep_deg=1.5)
+    with pytest.raises(ValidationError):
+        ConjunctionWindow(start=T0, end=t2, min_sep_deg=1.5, moratorium_start=t1, moratorium_end=T0)
+    with pytest.raises(ValidationError):
+        Moratorium(start=t1, end=T0, reason="bad window")
+    with pytest.raises(ValidationError):
+        StationCapacity(station="dss-a", start=t1, end=t1, capacity_mb=100.0)
+
+
+def test_assignment_window_order():
+    t1 = T0 + timedelta(hours=1)
+    with pytest.raises(ValidationError):
+        Assignment(
+            job_id="j", action=Action.HOLD_UNTIL, window_start=t1, window_end=T0,
+            expected_value=1.0, loss_prob=0.05, risk_value=0.2, rationale="bad window",
+        )
+
+
+def test_ensemble_prob_sum_and_zero_hit_arrival():
+    t = [T0 + timedelta(hours=h) for h in (1, 2, 3, 4, 5)]
+    tq = TimeQuantiles(p05=t[0], p25=t[1], p50=t[2], p75=t[3], p95=t[4])
+    e = EnsembleSummary(
+        ensemble_id="e1", cme_id="c1", target="mars", as_of=T0, n=100, seed=1,
+        hit_prob=0.6, flank_prob=0.4, quantiles_arrival=tq,
+    )
+    assert e.hit_prob + e.flank_prob == 1.0
+    with pytest.raises(ValidationError):
+        EnsembleSummary(
+            ensemble_id="e1", cme_id="c1", target="mars", as_of=T0, n=100, seed=1,
+            hit_prob=0.7, flank_prob=0.4,
+        )
+    with pytest.raises(ValidationError):
+        EnsembleSummary(
+            ensemble_id="e1", cme_id="c1", target="mars", as_of=T0, n=100, seed=1,
+            hit_prob=0.0, flank_prob=0.2, quantiles_arrival=tq,
+        )
+
+
+def test_risk_series_uncertainty_bands():
+    hours = [T0 + timedelta(hours=i) for i in range(2)]
+    base = dict(
+        mission_id="m", as_of=T0, config_version="v0", hours=hours,
+        r_total=[0.2, 0.3], p_geom=[0.1, 0.1], p_los_cme=[0.0, 0.0],
+        p_local=[0.0, 0.0], p_ground=[0.1, 0.2],
+    )
+    r = RiskSeries(**base, r_total_p05=[0.1, 0.2], r_total_p95=[0.3, 0.4])
+    assert roundtrip(r) == r
+    with pytest.raises(ValidationError):
+        RiskSeries(**base, r_total_p05=[0.1])
+    with pytest.raises(ValidationError):
+        RiskSeries(**base, r_total_p95=[0.3, 1.2])

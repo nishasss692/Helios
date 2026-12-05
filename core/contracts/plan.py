@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .common import Contract, UTCDatetime
 
@@ -26,6 +26,16 @@ class Assignment(Contract):
     risk_value: float = Field(ge=0, le=1)  # SCH2: risk used for this decision
     constraints_applied: list[str] = []  # SCH2: constraint ids in force
     rationale: str
+
+    @model_validator(mode="after")
+    def _window(self) -> "Assignment":
+        if (
+            self.window_start is not None
+            and self.window_end is not None
+            and self.window_end < self.window_start
+        ):
+            raise ValueError("window_end must be >= window_start")
+        return self
 
 
 class Infeasible(Contract):

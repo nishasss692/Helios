@@ -1,7 +1,7 @@
 """EnsembleSummary: Person A produces, Person B consumes (Forecaster, 3D UI)."""
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .common import Contract, Quantiles, TimeQuantiles, UTCDatetime
 
@@ -21,3 +21,11 @@ class EnsembleSummary(Contract):
     thinned_points_ref: str | None = None  # path/key of the ~500-point array for the 3D UI
     prior_ref: str | None = None  # ensemble_id of the pre-assimilation ensemble
     config_version: str = "unversioned"
+
+    @model_validator(mode="after")
+    def _probs_and_arrival(self) -> "EnsembleSummary":
+        if self.hit_prob + self.flank_prob > 1.0:
+            raise ValueError("hit_prob + flank_prob must be <= 1.0")
+        if self.hit_prob == 0.0 and self.quantiles_arrival is not None:
+            raise ValueError("quantiles_arrival must be None when hit_prob == 0")
+        return self
