@@ -1,0 +1,23 @@
+{
+  "config_version": "risk-v0",
+  "rationale": "Heuristic link-risk weights and thresholds (unfitted; see docs/ASSUMPTIONS.md).",
+  "k_weights": {
+    "geom": 0.85,
+    "los_cme": 0.50,
+    "local": 0.70,
+    "ground": 0.40
+  },
+  "p_geom": {
+    "sep_clear_deg": 5.0,
+    "sep_severe_deg": 2.0,
+    "severe_risk": 0.5
+  },
+  "los_cme_sep_threshold_deg": 15.0,
+  "los_cme_sample_points": 20,
+  "disturbance_duration_h": 24.0,
+  "ground_speed_min_kms": 300.0,
+  "ground_speed_ref_kms": 1000.0,
+  "ground_severity_min": 0.1,
+  "p_hit_floor": 0.5,
+  "default_bandwidth_mb_per_h": 50.0
+}

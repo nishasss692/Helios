@@ -1,0 +1,44 @@
+{
+  "plan_id": "plan_mars-demo_20231115T180000Z_s0",
+  "mission_id": "mars-demo",
+  "as_of": "2023-11-15T18:00:00Z",
+  "seed": 0,
+  "config_version": "risk-v0",
+  "assignments": [
+    {
+      "job_id": "SYNTH-MARS-CMD-1",
+      "action": "hold_until",
+      "window_start": "2023-11-26T17:00:00Z",
+      "window_end": "2023-11-26T18:00:00Z",
+      "expected_value": 50.781106627116934,
+      "loss_prob": 0.49218893372883066,
+      "risk_value": 0.49218893372883066,
+      "constraints_applied": [
+        "conjunction_moratorium:0",
+        "max_loss_prob<=0.50",
+        "station_visibility"
+      ],
+      "rationale": "Contiguous 1h window with lowest loss_prob=0.492."
+    },
+    {
+      "job_id": "SYNTH-MARS-SCI-1",
+      "action": "hold_until",
+      "window_start": "2023-11-26T21:00:00Z",
+      "window_end": "2023-11-26T23:00:00Z",
+      "expected_value": 15.92917852686317,
+      "loss_prob": 0.7345136912189472,
+      "risk_value": 0.48553034772172676,
+      "constraints_applied": [
+        "max_loss_prob<=0.80",
+        "station_visibility"
+      ],
+      "rationale": "Contiguous 2h window with lowest loss_prob=0.735."
+    }
+  ],
+  "infeasible": [
+    {
+      "job_id": "SYNTH-MARS-CMD-IMPOSSIBLE",
+      "reason": "Need 1h, only 0h feasible (102h blocked by moratorium)."
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "plan_id": "plan_earth-demo_20231123T190000Z_s0",
+  "mission_id": "earth-demo",
+  "as_of": "2023-11-23T19:00:00Z",
+  "seed": 0,
+  "config_version": "risk-v0",
+  "assignments": [
+    {
+      "job_id": "SYNTH-EARTH-CMD-1",
+      "action": "transmit_now",
+      "window_start": "2023-11-23T19:00:00Z",
+      "window_end": "2023-11-23T20:00:00Z",
+      "expected_value": 100.0,
+      "loss_prob": 0.0,
+      "risk_value": 0.0,
+      "constraints_applied": [
+        "max_loss_prob<=0.30",
+        "station_visibility"
+      ],
+      "rationale": "Contiguous 1h window with lowest loss_prob=0.000."
+    },
+    {
+      "job_id": "SYNTH-EARTH-SCI-1",
+      "action": "hold_until",
+      "window_start": "2023-11-25T06:00:00Z",
+      "window_end": "2023-11-25T08:00:00Z",
+      "expected_value": 68.92440773509071,
+      "loss_prob": 0.015365603784418425,
+      "risk_value": 0.009683107541004765,
+      "constraints_applied": [
+        "max_loss_prob<=0.35",
+        "station_visibility"
+      ],
+      "rationale": "Contiguous 2h window with lowest loss_prob=0.015."
+    }
+  ],
+  "infeasible": []
+}
