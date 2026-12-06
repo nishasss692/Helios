@@ -150,7 +150,7 @@ def test_assimilation_modes_and_ess_collapse(tmp_path: Path):
     assert post.prior_ref == prior.ensemble_id
     assert post.ess == outcome.ess_before
     assert outcome.ess_after == 2000.0
-    assert outcome.n_unique_members == 2000
+    assert 0 < outcome.n_unique_before_jitter < 2000
 
     # Extreme outlier shock -> ESS collapse triggers fallback
     outlier_ips = ips.model_copy(update={"event_time": t_ref + timedelta(hours=180)})

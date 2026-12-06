@@ -16,7 +16,6 @@ from core.contracts import EnsembleSummary, Quantiles, TimeQuantiles
 from core.ingestion.normalize import IPS, CMEAnalysis
 from core.physics.assimilation import (
     AssimilationOutcome,
-    count_unique_members,
     regularize_parameters,
     reweight_and_resample,
 )
@@ -442,16 +441,6 @@ def assimilate_shock(
             jitter_frac=cfg.jitter_frac,
             w_min=cfg.priors.w_min,
             w_max=cfg.priors.w_max,
-        )
-        n_unique = count_unique_members(v0_post, w_post, gamma_post)
-        outcome = AssimilationOutcome(
-            weights=outcome.weights,
-            ess=outcome.ess,
-            ess_before=outcome.ess_before,
-            ess_after=outcome.ess_after,
-            n_unique_members=n_unique,
-            resampled_indices=outcome.resampled_indices,
-            ess_collapsed=outcome.ess_collapsed,
         )
         is_hit = prior_arrays["is_hit"][idx]
         is_flank = prior_arrays["is_flank"][idx]

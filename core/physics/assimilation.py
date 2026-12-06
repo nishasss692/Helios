@@ -73,7 +73,7 @@ class AssimilationOutcome:
     ess: float
     ess_before: float
     ess_after: float
-    n_unique_members: int
+    n_unique_before_jitter: int
     resampled_indices: np.ndarray | None
     ess_collapsed: bool
 
@@ -96,19 +96,19 @@ def reweight_and_resample(
             ess=ess_before,
             ess_before=ess_before,
             ess_after=float(n),
-            n_unique_members=n,
+            n_unique_before_jitter=n,
             resampled_indices=None,
             ess_collapsed=True,
         )
     idx = systematic_resample(w, seed=seed) if ess_before < resample_ratio * n else None
     ess_after = float(n) if idx is not None else ess_before
-    n_unique = int(len(np.unique(idx))) if idx is not None else n
+    n_unique_before = int(len(np.unique(idx))) if idx is not None else n
     return AssimilationOutcome(
         weights=w,
         ess=ess_before,
         ess_before=ess_before,
         ess_after=ess_after,
-        n_unique_members=n_unique,
+        n_unique_before_jitter=n_unique_before,
         resampled_indices=idx,
         ess_collapsed=False,
     )
