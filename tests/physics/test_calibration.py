@@ -1,14 +1,19 @@
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import numpy as np
 
 from core.benchmarks.calibration import (
     CalibrationEvent,
+    apply_spread_inflation,
     bootstrap_ci,
+    brier_skill_score,
     crps_empirical,
     evaluate_enlil_baseline,
     evaluate_ensemble,
+    load_priors_config,
     pit_histogram,
+    reliability_diagram,
 )
 from core.ingestion.normalize import CMEAnalysis
 from core.physics.dbm import AU_KM
@@ -91,3 +96,24 @@ def test_evaluate_ensemble_and_enlil_on_synthetic_events():
     assert enlil.n_events == 1
     assert enlil.n_excluded_no_enlil == 1
     assert enlil.mae_h[0] == 3.0
+
+
+def test_spread_inflation_brier_and_reliability():
+    x = np.array([10.0, 20.0, 30.0])
+    scaled = apply_spread_inflation(x, 2.0)
+    assert np.allclose(scaled, [0.0, 20.0, 40.0])
+
+    brier, brier_clim, bss = brier_skill_score([0.9, 0.1], [1.0, 0.0])
+    assert brier < brier_clim
+    assert bss > 0.0
+
+    rel = reliability_diagram([0.1, 0.1, 0.9], [0.0, 1.0, 1.0], n_bins=5)
+    assert len(rel) == 5
+    assert rel[0]["count"] == 2 and rel[0]["emp_rate"] == 0.5
+    assert rel[4]["count"] == 1 and rel[4]["emp_rate"] == 1.0
+
+    v11_path = Path("config/dbm_priors_v1_1.json")
+    if v11_path.exists():
+        cfg, k = load_priors_config(v11_path)
+        assert cfg.config_version == "priors-v1.1"
+        assert k > 1.0

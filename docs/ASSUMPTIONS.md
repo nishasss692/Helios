@@ -16,9 +16,16 @@ Anything here is an **assumption, not a learned result**. Show these in the UI a
 | One-to-one CME-shock matching | Exclude multi-CME shocks and duplicate CME-location shocks from metrics | `core/physics/matching.py` | Ambiguous shocks (e.g. `2023-11-30T23:29:00-IPS-001` linked to 2 CMEs) are flagged and listed separately rather than double-counted |
 | Forecast time $T_f$ (calibration) | `submission_time` of first usable `CMEAnalysis` | `core/benchmarks/calibration.py` | Both ensemble and ENLIL baseline evaluated at `as_of = T_f` (latest ENLIL with `model_completion_time <= T_f`) |
 | Calibrated DBM priors (`priors-v1`) | `v0_rel_sigma=0.1099`, `gamma=[1.098e-8, 9.453e-7]`, `w_mean=521.85`, `w_sigma=62.80`, `sigma_lon=8.17` | `config/dbm_priors_v1.json` | Nelder-Mead (`seed=0`, `n_members_opt=1000`, `maxiter=120`, CRNs) fit on 2022 (`n=33`), validated on 2023 (`n=43`, CRPS `8.14h` vs `9.26h` default), refit on 2022–2023 (`n=76`); 2024 untouched |
+| Spread inflation (`priors-v1.1`) | `spread_inflation_k=1.57` (2022–2023 refit; 2022-only `k=1.74`) | `config/dbm_priors_v1_1.json` | Scales member deviations from median; improved 2023 90% coverage (`0.67 -> 0.84`) with `+0.01h` CRPS change |
 | Link-risk weights k_i (geom, los_cme, local, ground) | TBD (versioned config) | `core/risk_scheduler` | Heuristic; run sensitivity sweep |
 | Mars Nov 2023 conjunction dates | 2023-11-11 to 2023-11-25 (moratorium) | `tests/physics` | Verified vs NASA JPL announcement: https://www.jpl.nasa.gov/news/nasas-mars-fleet-will-still-conduct-science-while-lying-low/ |
 | DONKI fallback publication lags | CME 25.43h, CMEAnalysis 19.03h, IPS 301.23h, GST 59.84h, SEP 51.00h, FLR 1.00h | `core/ingestion/config.py` | Conservative heuristics from 2022–2023 TRAIN p90 lags (`FLR` 404 so kept at 1h); never fired on 2022–2024 data since `submissionTime` was 100% present |
 | Station sites | 3 deep-space sites ~120 deg apart | geometry config | Configurable |
 
 Honesty rules: missions and job queues are synthetic; no claim that k_i are fitted; report sample sizes; report results where HELIOS loses.
+
+## Known limitations
+- **Coverage below nominal without inflation:** Uninflated `priors-v1` achieved `0.67` 90% coverage on 2023 (`n=43`); `k=1.74` (2022-fit) raised 2023 90% coverage to `0.84` at the cost of wider intervals (`24.2h -> 42.0h`).
+- **Small sample sizes:** Calibration and validation use `33` (2022) and `43` (2023) clean 1-to-1 Earth-matched events (`72` combined with ENLIL runs), so bootstrap CIs remain wide.
+- **Negative Brier skill on hit probability:** On 2023 (`43` hits + `27` ENLIL non-hits), `BSS = -0.50` (`Brier = 0.355` vs `Brier_clim = 0.237`). The circular-cone HEEQ hit model under-predicts hits at low `hit_prob` (`[0.0, 0.2)` empirical rate `0.52`), and `22/27` "non-hits" actually had an unlinked or ambiguous Earth IPS within `±3 days` of ENLIL arrival.
+- **Fitted parameters are statistical, not physical:** E.g., `w_mean = 521.9 km/s` compensates for simplified 1D DBM drag and missing CME–CME interaction physics rather than representing true ambient solar wind speed.

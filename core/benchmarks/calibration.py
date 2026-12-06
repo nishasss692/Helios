@@ -279,6 +279,7 @@ def evaluate_ensemble(
     non_hit_events: list[CalibrationEvent] = (),
     n_members: int = 5000,
     seed: int = 0,
+    spread_inflation_k: float = 1.0,
 ) -> EvalMetrics:
     """Evaluate arrival metrics and hit-probability Brier score on ``events``."""
     abs_errs: list[float] = []
@@ -294,6 +295,7 @@ def evaluate_ensemble(
         assert ev.obs_arrival_time is not None and ev.analysis.time21_5 is not None
         obs_h = (ev.obs_arrival_time - ev.analysis.time21_5).total_seconds() / 3600.0
         samples_h, hit_prob = _simulate_event_hours(ev, cfg, n_members=n_members, seed=seed + idx * 17)
+        samples_h = apply_spread_inflation(samples_h, spread_inflation_k)
         brier_vals.append((hit_prob - 1.0) ** 2)
         if hit_prob > 0.0:
             n_hit_forecasts += 1
@@ -424,9 +426,84 @@ def fit_priors_nelder_mead(
     return best_cfg, info
 
 
-def save_priors_config(cfg: EnsembleConfig, info: dict[str, Any], out_path: Path) -> Path:
+def load_priors_config(path: Path) -> tuple[EnsembleConfig, float]:
+    """Load frozen priors config JSON and return ``(EnsembleConfig, spread_inflation_k)``."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    p = data["priors"]
+    priors = Priors(
+        v0_rel_sigma=float(p["v0_rel_sigma"]),
+        gamma_low=float(p["gamma_low"]),
+        gamma_high=float(p["gamma_high"]),
+        w_mean=float(p["w_mean"]),
+        w_sigma=float(p["w_sigma"]),
+        w_min=float(p.get("w_min", 250.0)),
+        w_max=float(p.get("w_max", 700.0)),
+    )
+    cfg = EnsembleConfig(
+        config_version=str(data.get("config_version", "priors-v1")),
+        priors=priors,
+        sigma_lon_deg=float(data.get("sigma_lon_deg", 10.0)),
+        sigma_lat_deg=float(data.get("sigma_lat_deg", 5.0)),
+        sigma_half_angle_deg=float(data.get("sigma_half_angle_deg", 5.0)),
+        flank_margin_deg=float(data.get("flank_margin_deg", 10.0)),
+    )
+    return cfg, float(data.get("spread_inflation_k", 1.0))
+
+
+def apply_spread_inflation(samples: np.ndarray, k: float) -> np.ndarray:
+    """Scale member deviations from the ensemble median by scalar ``k``."""
+    x = np.asarray(samples, dtype=float)
+    if k == 1.0:
+        return x
+    med = float(np.median(x))
+    return med + k * (x - med)
+
+
+def brier_skill_score(probs: list[float], outcomes: list[float]) -> tuple[float, float, float]:
+    """Return ``(brier, brier_climatology, brier_skill_score)``."""
+    p = np.asarray(probs, dtype=float)
+    y = np.asarray(outcomes, dtype=float)
+    brier = float(np.mean((p - y) ** 2))
+    p_clim = float(np.mean(y))
+    brier_clim = p_clim * (1.0 - p_clim)
+    bss = 1.0 - (brier / brier_clim) if brier_clim > 0.0 else float("nan")
+    return brier, brier_clim, bss
+
+
+def reliability_diagram(
+    probs: list[float],
+    outcomes: list[float],
+    n_bins: int = 5,
+) -> list[dict[str, float | int]]:
+    """Compute binned reliability statistics over ``[0, 1]``."""
+    p = np.asarray(probs, dtype=float)
+    y = np.asarray(outcomes, dtype=float)
+    edges = np.linspace(0.0, 1.0, n_bins + 1)
+    bins: list[dict[str, float | int]] = []
+    for b in range(n_bins):
+        lo, hi = float(edges[b]), float(edges[b + 1])
+        mask = (p >= lo) & (p <= hi if b == n_bins - 1 else p < hi)
+        cnt = int(np.sum(mask))
+        bins.append(
+            {
+                "bin": f"[{lo:.1f}, {hi:.1f}{']' if b == n_bins - 1 else ')'}",
+                "count": cnt,
+                "mean_pred": float(np.mean(p[mask])) if cnt > 0 else float("nan"),
+                "emp_rate": float(np.mean(y[mask])) if cnt > 0 else float("nan"),
+            }
+        )
+    return bins
+
+
+def save_priors_config(
+    cfg: EnsembleConfig,
+    info: dict[str, Any],
+    out_path: Path,
+    spread_inflation_k: float = 1.0,
+) -> Path:
     payload = {
         "config_version": cfg.config_version,
+        "spread_inflation_k": spread_inflation_k,
         "priors": {
             "v0_rel_sigma": cfg.priors.v0_rel_sigma,
             "gamma_low": cfg.priors.gamma_low,

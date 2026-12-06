@@ -1,0 +1,22 @@
+{
+  "config_version": "priors-v1.1",
+  "fit_metadata": {
+    "k_2022_2023": 1.57,
+    "k_2022_only": 1.74,
+    "note": "priors-v1 with 2022-2023 spread inflation k"
+  },
+  "flank_margin_deg": 10.0,
+  "priors": {
+    "gamma_high": 9.452743110454448e-07,
+    "gamma_low": 1.098055018407403e-08,
+    "v0_rel_sigma": 0.1099306919613979,
+    "w_max": 700.0,
+    "w_mean": 521.8549027557975,
+    "w_min": 250.0,
+    "w_sigma": 62.80349419981245
+  },
+  "sigma_half_angle_deg": 5.0,
+  "sigma_lat_deg": 5.0,
+  "sigma_lon_deg": 8.166363829887775,
+  "spread_inflation_k": 1.57
+}
