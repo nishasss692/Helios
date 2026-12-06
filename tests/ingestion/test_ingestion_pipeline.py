@@ -281,6 +281,45 @@ def test_merge_endpoint_does_not_refetch_existing_raw(monkeypatch, tmp_path: Pat
     assert len(ds.cmes or []) == 1
 
 
+def test_normalize_enlil_real_donki_keys_for_is_earth_associated():
+    from core.ingestion.normalize import normalize_enlil
+
+    # Real trimmed enlilList entry from 2023-11-01T13:25:00-CME-001 (non-Earth PSP glancing blow)
+    non_earth = normalize_enlil(
+        {
+            "au": 2.0,
+            "estimatedDuration": None,
+            "estimatedShockArrivalTime": None,
+            "impactList": [
+                {
+                    "arrivalTime": "2023-11-04T00:00Z",
+                    "isGlancingBlow": True,
+                    "isMinorImpact": False,
+                    "location": "Parker Solar Probe",
+                }
+            ],
+            "isEarthGB": False,
+            "isEarthMinorImpact": False,
+            "modelCompletionTime": "2023-11-02T12:00Z",
+            "rmin_re": None,
+        }
+    )
+    assert non_earth.is_earth_associated is False
+    assert non_earth.is_earth_gb is False
+    assert non_earth.is_earth_minor_impact is False
+
+    earth_arrival = normalize_enlil(
+        {
+            "au": 2.0,
+            "estimatedShockArrivalTime": "2023-11-25T17:01:00Z",
+            "isEarthGB": False,
+            "isEarthMinorImpact": False,
+            "modelCompletionTime": "2023-11-23T16:14:00Z",
+        }
+    )
+    assert earth_arrival.is_earth_associated is True
+
+
 def test_from_raw_performs_zero_network_calls(monkeypatch, tmp_path: Path):
     sample = _sample_payloads()
     raw_dir = tmp_path / "raw"

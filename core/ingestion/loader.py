@@ -69,8 +69,9 @@ def _load_unfiltered_dataset(
     snapshot_dir: Path = DEFAULT_SNAPSHOT_DIR,
     raw_dir: Path = DEFAULT_RAW_DIR,
     offline: bool | None = None,
+    snapshot_filename: str = SNAPSHOT_FILENAME,
 ) -> NormalizedDataset:
-    snapshot_path = snapshot_dir / SNAPSHOT_FILENAME
+    snapshot_path = snapshot_dir / snapshot_filename
     if _is_offline(offline) or snapshot_path.exists():
         if not snapshot_path.exists():
             raise FileNotFoundError(
@@ -93,11 +94,17 @@ def load_dataset(
     raw_dir: Path = DEFAULT_RAW_DIR,
     offline: bool | None = None,
     lag_config: PublicationLagConfig | None = None,
+    snapshot_filename: str = SNAPSHOT_FILENAME,
 ) -> NormalizedDataset:
     """Load normalized DONKI records visible at or before ``as_of``."""
     cutoff = _require_utc(as_of)
     lags = lag_config or PublicationLagConfig()
-    ds = _load_unfiltered_dataset(snapshot_dir=snapshot_dir, raw_dir=raw_dir, offline=offline)
+    ds = _load_unfiltered_dataset(
+        snapshot_dir=snapshot_dir,
+        raw_dir=raw_dir,
+        offline=offline,
+        snapshot_filename=snapshot_filename,
+    )
 
     cmes = (
         None
@@ -177,6 +184,7 @@ def load_dataset(
         storms=storms,
         seps=seps,
         fetch_status=ds.fetch_status,
+        metadata=ds.metadata,
     )
 
 

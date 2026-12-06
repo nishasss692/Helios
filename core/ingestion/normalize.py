@@ -121,6 +121,8 @@ class EnlilSimulation(_InternalModel):
     kp_135: int | None = None
     kp_180: int | None = None
     is_earth_associated: bool | None = None
+    is_earth_gb: bool | None = None
+    is_earth_minor_impact: bool | None = None
     link: str | None = None
     impact_list: list[dict[str, Any]] = Field(default_factory=list)
 
@@ -205,6 +207,7 @@ class NormalizedDataset(_InternalModel):
     storms: list[GST] | None = Field(default_factory=list)
     seps: list[SEP] | None = Field(default_factory=list)
     fetch_status: dict[str, str] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 def _as_of_basis(submission_time: datetime | None) -> AsOfBasis:
@@ -241,19 +244,41 @@ def normalize_cme(raw: dict[str, Any]) -> tuple[CME, list[CMEAnalysis]]:
 def normalize_enlil(raw: dict[str, Any]) -> EnlilSimulation:
     """Normalize one DONKI ``enlilList`` entry with explicit nulls."""
     impact_raw = raw.get("impactList") or []
+    impact_list = [i for i in impact_raw if isinstance(i, dict)]
+    est_arrival = _parse_dt(raw.get("estimatedShockArrivalTime"))
+    is_earth_gb = _clean_bool(raw.get("isEarthGB"))
+    is_earth_minor = _clean_bool(raw.get("isEarthMinorImpact"))
+    explicit_earth = _clean_bool(raw.get("isEarthAssociated"))
+    if explicit_earth is not None:
+        is_earth_associated: bool | None = explicit_earth
+    else:
+        earth_in_impact = any(
+            (loc := _clean_str(i.get("location"))) is not None and loc.lower() == "earth"
+            for i in impact_list
+        )
+        if est_arrival is not None or is_earth_gb is True or is_earth_minor is True or earth_in_impact:
+            is_earth_associated = True
+        elif is_earth_gb is False and is_earth_minor is False and est_arrival is None:
+            is_earth_associated = False
+        else:
+            is_earth_associated = None
+
+    rmin_val = raw.get("rmin_re") if raw.get("rmin_re") is not None else raw.get("rmin_par")
     return EnlilSimulation(
         model_completion_time=_parse_dt(raw.get("modelCompletionTime")),
         au=_clean_float(raw.get("au")),
-        estimated_shock_arrival_time=_parse_dt(raw.get("estimatedShockArrivalTime")),
+        estimated_shock_arrival_time=est_arrival,
         estimated_duration=_clean_float(raw.get("estimatedDuration")),
-        rmin_par=_clean_float(raw.get("rmin_par")),
+        rmin_par=_clean_float(rmin_val),
         kp_18=_clean_int(raw.get("kp_18")),
         kp_90=_clean_int(raw.get("kp_90")),
         kp_135=_clean_int(raw.get("kp_135")),
         kp_180=_clean_int(raw.get("kp_180")),
-        is_earth_associated=_clean_bool(raw.get("isEarthAssociated")),
+        is_earth_associated=is_earth_associated,
+        is_earth_gb=is_earth_gb,
+        is_earth_minor_impact=is_earth_minor,
         link=_clean_str(raw.get("link")),
-        impact_list=[i for i in impact_raw if isinstance(i, dict)],
+        impact_list=impact_list,
     )
 
 

@@ -1,0 +1,292 @@
+{
+  "cme_analyses": [
+    {
+      "as_of_basis": "submission_time",
+      "associated_cme_id": "2023-11-15T06:36:00-CME-001",
+      "catalog": null,
+      "enlil_list": [
+        {
+          "au": 2.0,
+          "estimated_duration": null,
+          "estimated_shock_arrival_time": null,
+          "impact_list": [
+            {
+              "arrivalTime": "2023-11-20T22:00Z",
+              "isGlancingBlow": true,
+              "isMinorImpact": false,
+              "location": "Mars"
+            }
+          ],
+          "is_earth_associated": false,
+          "is_earth_gb": false,
+          "is_earth_minor_impact": false,
+          "kp_135": null,
+          "kp_18": null,
+          "kp_180": null,
+          "kp_90": null,
+          "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/WSA-ENLIL/27707/-1",
+          "model_completion_time": "2023-11-15T16:57:00Z",
+          "rmin_par": null
+        }
+      ],
+      "half_angle": 57.0,
+      "is_most_accurate": true,
+      "latitude": 46.0,
+      "level_of_data": 0,
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/CMEAnalysis/27706/-1",
+      "longitude": -145.0,
+      "note": "This measurement is based on the approximate source location using GONG far-sided imagery. Multiple measurements produced speeds ranging from 577 to 709 km/s and longitudes ranging from -145 and -158 degrees.",
+      "speed": 642.0,
+      "submission_time": "2023-11-15T16:47:00Z",
+      "time21_5": "2023-11-15T12:40:00Z",
+      "type": "C"
+    },
+    {
+      "as_of_basis": "submission_time",
+      "associated_cme_id": "2023-11-15T06:36:00-CME-001",
+      "catalog": "M2M_CATALOG",
+      "enlil_list": [],
+      "half_angle": 57.0,
+      "is_most_accurate": true,
+      "latitude": 46.0,
+      "level_of_data": null,
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/CMEAnalysis/27706/-1",
+      "longitude": -145.0,
+      "note": "This measurement is based on the approximate source location using GONG far-sided imagery. Multiple measurements produced speeds ranging from 577 to 709 km/s and longitudes ranging from -145 and -158 degrees.",
+      "speed": 642.0,
+      "submission_time": "2023-11-15T16:47:00Z",
+      "time21_5": "2023-11-15T12:40:00Z",
+      "type": "C"
+    },
+    {
+      "as_of_basis": "submission_time",
+      "associated_cme_id": "2023-11-22T21:36:00-CME-001",
+      "catalog": null,
+      "enlil_list": [
+        {
+          "au": 2.0,
+          "estimated_duration": 20.9,
+          "estimated_shock_arrival_time": "2023-11-25T17:01:00Z",
+          "impact_list": [
+            {
+              "arrivalTime": "2023-11-24T20:30Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "OSIRIS-APEX"
+            },
+            {
+              "arrivalTime": "2023-11-26T02:38Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "Psyche"
+            },
+            {
+              "arrivalTime": "2023-11-25T05:38Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "Solar Orbiter"
+            },
+            {
+              "arrivalTime": "2023-11-25T16:05Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "STEREO A"
+            }
+          ],
+          "is_earth_associated": true,
+          "is_earth_gb": false,
+          "is_earth_minor_impact": false,
+          "kp_135": 6,
+          "kp_18": null,
+          "kp_180": 6,
+          "kp_90": 4,
+          "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/WSA-ENLIL/27831/-1",
+          "model_completion_time": "2023-11-23T16:14:00Z",
+          "rmin_par": 5.5
+        },
+        {
+          "au": 5.5,
+          "estimated_duration": 20.4,
+          "estimated_shock_arrival_time": "2023-11-25T16:43:00Z",
+          "impact_list": [
+            {
+              "arrivalTime": "2023-12-10T00:00Z",
+              "isGlancingBlow": true,
+              "isMinorImpact": false,
+              "location": "Juno"
+            },
+            {
+              "arrivalTime": "2023-11-24T20:08Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "OSIRIS-APEX"
+            },
+            {
+              "arrivalTime": "2023-11-25T05:26Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "Solar Orbiter"
+            },
+            {
+              "arrivalTime": "2023-11-25T15:47Z",
+              "isGlancingBlow": false,
+              "isMinorImpact": false,
+              "location": "STEREO A"
+            }
+          ],
+          "is_earth_associated": true,
+          "is_earth_gb": false,
+          "is_earth_minor_impact": false,
+          "kp_135": 6,
+          "kp_18": null,
+          "kp_180": 6,
+          "kp_90": 4,
+          "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/WSA-ENLIL/27832/-1",
+          "model_completion_time": "2023-11-23T16:27:00Z",
+          "rmin_par": 5.5
+        }
+      ],
+      "half_angle": 49.0,
+      "is_most_accurate": true,
+      "latitude": -31.0,
+      "level_of_data": 0,
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/CMEAnalysis/27830/-1",
+      "longitude": 6.0,
+      "note": "Earth-sided measurement using source location observed in UV imagery. Best fit between C2/C3 and STEREO A COR2 difference imagery. (A far-sided measurement was attempted to be thorough, and it did not fit as well as Earth-sided.)",
+      "speed": 665.0,
+      "submission_time": "2023-11-23T17:30:00Z",
+      "time21_5": "2023-11-23T03:56:00Z",
+      "type": "C"
+    },
+    {
+      "as_of_basis": "submission_time",
+      "associated_cme_id": "2023-11-22T21:36:00-CME-001",
+      "catalog": "M2M_CATALOG",
+      "enlil_list": [],
+      "half_angle": 49.0,
+      "is_most_accurate": true,
+      "latitude": -31.0,
+      "level_of_data": null,
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/CMEAnalysis/27830/-1",
+      "longitude": 6.0,
+      "note": "Earth-sided measurement using source location observed in UV imagery. Best fit between C2/C3 and STEREO A COR2 difference imagery. (A far-sided measurement was attempted to be thorough, and it did not fit as well as Earth-sided.)",
+      "speed": 665.0,
+      "submission_time": "2023-11-23T17:30:00Z",
+      "time21_5": "2023-11-23T03:56:00Z",
+      "type": "C"
+    }
+  ],
+  "cmes": [
+    {
+      "active_region_num": null,
+      "activity_id": "2023-11-15T06:36:00-CME-001",
+      "as_of_basis": "submission_time",
+      "catalog": "M2M_CATALOG",
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/CME/27705/-1",
+      "linked_events": [
+        "2023-11-22T12:00:00-IPS-001"
+      ],
+      "note": "This CME is visible to the NE in SOHO LASCO C2/C3 and STEREO A COR2 coronagraph imagery. The source is likely a significant opening of field lines visible beyond the NE limb in SDO AIA 171, 193 and STEREO A EUVI 195 imagery starting around 2023-11-15T05:30Z. There is a region visible in GONG far-sided imagery around longitude -145 degrees which is the best candidate for a possible source location.",
+      "source_location": null,
+      "start_time": "2023-11-15T06:36:00Z",
+      "submission_time": "2023-11-15T16:44:00Z"
+    },
+    {
+      "active_region_num": 13489,
+      "activity_id": "2023-11-22T21:36:00-CME-001",
+      "as_of_basis": "submission_time",
+      "catalog": "M2M_CATALOG",
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/CME/27829/-1",
+      "linked_events": [
+        "2023-11-22T18:58:00-FLR-001",
+        "2023-11-25T04:30:00-IPS-001",
+        "2023-11-25T07:59:00-IPS-001",
+        "2023-11-25T09:28:00-MPC-001",
+        "2023-11-25T18:00:00-GST-001"
+      ],
+      "note": "Partial halo CME seen to the south in SOHO LASCO C2/C3 and STEREO A COR2. Source is faint and analysis was uncertain at first glance, however the source is deemed to be a broad area of dimming spanning from about E20-W30 (near AR3489 to AR3498) starting at about 2023-11-22T20:45Z and seen in SDO AIA 171/193 and GOES SUVI 284 imagery. There was a C4.1-class flare from AR 3489 (S15E07) that was associated with this event.",
+      "source_location": "S12W01",
+      "start_time": "2023-11-22T21:36:00Z",
+      "submission_time": "2023-11-23T18:07:00Z"
+    }
+  ],
+  "fetch_status": {
+    "CME": "ok",
+    "CMEAnalysis": "ok",
+    "FLR": "unavailable_http_404",
+    "GST": "ok",
+    "IPS": "ok",
+    "SEP": "ok"
+  },
+  "flares": null,
+  "ips": [
+    {
+      "activity_id": "2023-11-22T12:00:00-IPS-001",
+      "as_of_basis": "submission_time",
+      "catalog": "M2M_CATALOG",
+      "event_time": "2023-11-22T12:00:00Z",
+      "instruments": [
+        "MAVEN: MAG",
+        "MAVEN: STATIC",
+        "MAVEN: SWEA",
+        "MAVEN: SWIA"
+      ],
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/IPS/28083/-1",
+      "linked_events": [
+        "2023-11-15T06:36:00-CME-001"
+      ],
+      "location": "Mars",
+      "submission_time": "2023-12-08T18:53:00Z"
+    },
+    {
+      "activity_id": "2023-11-25T04:30:00-IPS-001",
+      "as_of_basis": "submission_time",
+      "catalog": "M2M_CATALOG",
+      "event_time": "2023-11-25T04:30:00Z",
+      "instruments": [
+        "STEREO A: IMPACT",
+        "STEREO A: PLASTIC"
+      ],
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/IPS/27881/-1",
+      "linked_events": [
+        "2023-11-22T21:36:00-CME-001"
+      ],
+      "location": "STEREO A",
+      "submission_time": "2023-11-29T16:34:00Z"
+    },
+    {
+      "activity_id": "2023-11-25T07:59:00-IPS-001",
+      "as_of_basis": "submission_time",
+      "catalog": "M2M_CATALOG",
+      "event_time": "2023-11-25T07:59:00Z",
+      "instruments": [
+        "ACE: MAG",
+        "ACE: SWEPAM",
+        "DSCOVR: PLASMAG"
+      ],
+      "link": "https://ccmc.gsfc.nasa.gov/DONKI/view/IPS/27932/-1",
+      "linked_events": [
+        "2023-11-22T21:36:00-CME-001",
+        "2023-11-25T09:28:00-MPC-001",
+        "2023-11-25T18:00:00-GST-001"
+      ],
+      "location": "Earth",
+      "submission_time": "2023-11-29T14:55:00Z"
+    }
+  ],
+  "metadata": {
+    "as_of_basis": {
+      "fallback_lag": 0,
+      "submission_time": 9
+    },
+    "conjunction_window": {
+      "body": "mars",
+      "moratorium_end": "2023-11-25T23:59:59Z",
+      "moratorium_start": "2023-11-11T00:00:00Z",
+      "source_url": "https://www.jpl.nasa.gov/news/nasas-mars-fleet-will-still-conduct-science-while-lying-low/"
+    },
+    "note": "Real NASA DONKI records extracted offline from data/raw/ for the HELIOS Day-1 fixture (no synthetic or invented events)."
+  },
+  "seps": [],
+  "storms": []
+}
