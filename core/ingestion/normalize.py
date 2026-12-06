@@ -198,12 +198,13 @@ class SEP(_InternalModel):
 
 
 class NormalizedDataset(_InternalModel):
-    cmes: list[CME] = Field(default_factory=list)
-    cme_analyses: list[CMEAnalysis] = Field(default_factory=list)
-    ips: list[IPS] = Field(default_factory=list)
-    flares: list[FLR] = Field(default_factory=list)
-    storms: list[GST] = Field(default_factory=list)
-    seps: list[SEP] = Field(default_factory=list)
+    cmes: list[CME] | None = Field(default_factory=list)
+    cme_analyses: list[CMEAnalysis] | None = Field(default_factory=list)
+    ips: list[IPS] | None = Field(default_factory=list)
+    flares: list[FLR] | None = Field(default_factory=list)
+    storms: list[GST] | None = Field(default_factory=list)
+    seps: list[SEP] | None = Field(default_factory=list)
+    fetch_status: dict[str, str] = Field(default_factory=dict)
 
 
 def _as_of_basis(submission_time: datetime | None) -> AsOfBasis:
@@ -372,7 +373,10 @@ def normalize_sep(raw: dict[str, Any]) -> SEP:
     )
 
 
-def normalize_payloads(by_endpoint: dict[str, list[dict[str, Any]]]) -> NormalizedDataset:
+def normalize_payloads(
+    by_endpoint: dict[str, list[dict[str, Any]] | None],
+    fetch_status: dict[str, str] | None = None,
+) -> NormalizedDataset:
     """Normalize and deterministically deduplicate/sort payloads across all DONKI endpoints."""
     cmes_by_id: dict[str, CME] = {}
     analyses_by_key: dict[tuple[Any, ...], CMEAnalysis] = {}
@@ -381,46 +385,95 @@ def normalize_payloads(by_endpoint: dict[str, list[dict[str, Any]]]) -> Normaliz
     storms_by_id: dict[str, GST] = {}
     seps_by_id: dict[str, SEP] = {}
 
-    for raw in by_endpoint.get("CME", []):
-        cme, nested = normalize_cme(raw)
-        cmes_by_id[cme.activity_id] = cme
-        for a in nested:
+    cme_raw = by_endpoint.get("CME")
+    if cme_raw is not None:
+        for raw in cme_raw:
+            cme, nested = normalize_cme(raw)
+            cmes_by_id[cme.activity_id] = cme
+            for a in nested:
+                analyses_by_key[_analysis_key(a)] = a
+
+    analysis_raw = by_endpoint.get("CMEAnalysis")
+    if analysis_raw is not None:
+        for raw in analysis_raw:
+            a = normalize_cme_analysis(raw)
             analyses_by_key[_analysis_key(a)] = a
 
-    for raw in by_endpoint.get("CMEAnalysis", []):
-        a = normalize_cme_analysis(raw)
-        analyses_by_key[_analysis_key(a)] = a
+    ips_raw = by_endpoint.get("IPS")
+    if ips_raw is not None:
+        for raw in ips_raw:
+            item = normalize_ips(raw)
+            ips_by_id[item.activity_id] = item
 
-    for raw in by_endpoint.get("IPS", []):
-        item = normalize_ips(raw)
-        ips_by_id[item.activity_id] = item
+    flr_raw = by_endpoint.get("FLR")
+    if flr_raw is not None:
+        for raw in flr_raw:
+            item = normalize_flr(raw)
+            flares_by_id[item.flr_id] = item
 
-    for raw in by_endpoint.get("FLR", []):
-        item = normalize_flr(raw)
-        flares_by_id[item.flr_id] = item
+    gst_raw = by_endpoint.get("GST")
+    if gst_raw is not None:
+        for raw in gst_raw:
+            item = normalize_gst(raw)
+            storms_by_id[item.gst_id] = item
 
-    for raw in by_endpoint.get("GST", []):
-        item = normalize_gst(raw)
-        storms_by_id[item.gst_id] = item
+    sep_raw = by_endpoint.get("SEP")
+    if sep_raw is not None:
+        for raw in sep_raw:
+            item = normalize_sep(raw)
+            seps_by_id[item.sep_id] = item
 
-    for raw in by_endpoint.get("SEP", []):
-        item = normalize_sep(raw)
-        seps_by_id[item.sep_id] = item
+    status = dict(fetch_status or {})
+    for ep in ("CME", "CMEAnalysis", "IPS", "FLR", "GST", "SEP"):
+        if ep not in status:
+            status[ep] = "unavailable" if (ep in by_endpoint and by_endpoint[ep] is None) else "ok"
 
-    return NormalizedDataset(
-        cmes=sorted(cmes_by_id.values(), key=lambda x: (x.start_time, x.activity_id)),
-        cme_analyses=sorted(
+    cme_list = (
+        None
+        if ("CME" in by_endpoint and cme_raw is None)
+        else sorted(cmes_by_id.values(), key=lambda x: (x.start_time, x.activity_id))
+    )
+    analysis_list = (
+        None
+        if ("CMEAnalysis" in by_endpoint and analysis_raw is None and not analyses_by_key)
+        else sorted(
             analyses_by_key.values(),
             key=lambda x: (
                 x.submission_time or x.time21_5 or datetime.min.replace(tzinfo=timezone.utc),
                 x.associated_cme_id or "",
                 x.speed or -1.0,
             ),
-        ),
-        ips=sorted(ips_by_id.values(), key=lambda x: (x.event_time, x.activity_id)),
-        flares=sorted(flares_by_id.values(), key=lambda x: (x.begin_time, x.flr_id)),
-        storms=sorted(storms_by_id.values(), key=lambda x: (x.start_time, x.gst_id)),
-        seps=sorted(seps_by_id.values(), key=lambda x: (x.event_time, x.sep_id)),
+        )
+    )
+    ips_list = (
+        None
+        if ("IPS" in by_endpoint and ips_raw is None)
+        else sorted(ips_by_id.values(), key=lambda x: (x.event_time, x.activity_id))
+    )
+    flr_list = (
+        None
+        if ("FLR" in by_endpoint and flr_raw is None)
+        else sorted(flares_by_id.values(), key=lambda x: (x.begin_time, x.flr_id))
+    )
+    gst_list = (
+        None
+        if ("GST" in by_endpoint and gst_raw is None)
+        else sorted(storms_by_id.values(), key=lambda x: (x.start_time, x.gst_id))
+    )
+    sep_list = (
+        None
+        if ("SEP" in by_endpoint and sep_raw is None)
+        else sorted(seps_by_id.values(), key=lambda x: (x.event_time, x.sep_id))
+    )
+
+    return NormalizedDataset(
+        cmes=cme_list,
+        cme_analyses=analysis_list,
+        ips=ips_list,
+        flares=flr_list,
+        storms=gst_list,
+        seps=sep_list,
+        fetch_status=status,
     )
 
 

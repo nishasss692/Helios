@@ -1,6 +1,7 @@
 from .config import PublicationLagConfig
 from .donki import DONKI_ENDPOINTS, DonkiClient, DonkiClientError
 from .loader import (
+    EndpointUnavailableError,
     load_dataset,
     query_cme_analyses,
     query_cmes,
@@ -26,6 +27,7 @@ __all__ = [
     "DONKI_ENDPOINTS",
     "DonkiClient",
     "DonkiClientError",
+    "EndpointUnavailableError",
     "CME",
     "CMEAnalysis",
     "EnlilSimulation",

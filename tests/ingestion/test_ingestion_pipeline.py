@@ -2,9 +2,12 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 
+from core.ingestion.donki import DonkiClient, DonkiClientError
 from core.ingestion.loader import (
+    EndpointUnavailableError,
     load_dataset,
     query_cme_analyses,
     query_cmes,
@@ -15,7 +18,14 @@ from core.ingestion.loader import (
 )
 from core.ingestion.normalize import normalize_payloads
 from core.ingestion.raw_store import load_raw_envelopes, save_raw_response
-from core.ingestion.snapshot import build_snapshot_from_payloads, build_snapshot_from_raw
+from core.ingestion.snapshot import (
+    build_snapshot_from_api,
+    build_snapshot_from_payloads,
+    build_snapshot_from_raw,
+)
+from core.ingestion.snapshot import (
+    main as snapshot_main,
+)
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "donki_sample.json"
 
@@ -163,3 +173,136 @@ def test_raw_store_immutable_and_snapshot_deterministic_lf(tmp_path: Path):
     assert b1 == b2
     assert b"\r\n" not in b1
     assert b"fetched_at" not in b1
+
+
+def test_partial_snapshot_allowed_failure_writes_null_and_loader_raises(monkeypatch, tmp_path: Path):
+    monkeypatch.delenv("HELIOS_OFFLINE", raising=False)
+    sample = _sample_payloads()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ep = request.url.path.rsplit("/", 1)[-1]
+        if ep == "FLR":
+            return httpx.Response(404, json={"status": 404, "error": "Not Found"})
+        return httpx.Response(200, json=sample[ep])
+
+    client = DonkiClient(
+        api_key="TEST",
+        max_attempts=1,
+        transport=httpx.MockTransport(handler),
+    )
+    snap_dir = tmp_path / "snaps"
+    raw_dir = tmp_path / "raw"
+    snap_path = build_snapshot_from_api(
+        start_date="2023-11-01",
+        end_date="2023-11-30",
+        out_dir=snap_dir,
+        raw_dir=raw_dir,
+        client=client,
+        allow_missing={"FLR"},
+    )
+    raw_json = json.loads(snap_path.read_text(encoding="utf-8"))
+    assert raw_json["flares"] is None
+    assert raw_json["fetch_status"]["FLR"] == "unavailable_http_404"
+    assert raw_json["fetch_status"]["CME"] == "ok"
+
+    t_late = datetime(2023, 11, 13, 0, 0, tzinfo=timezone.utc)
+    ds = load_dataset(as_of=t_late, snapshot_dir=snap_dir, offline=True)
+    assert ds.flares is None
+    with pytest.raises(EndpointUnavailableError, match="FLR"):
+        query_flares(as_of=t_late, snapshot_dir=snap_dir, offline=True)
+
+
+def test_partial_snapshot_disallowed_failure_raises(monkeypatch, tmp_path: Path):
+    monkeypatch.delenv("HELIOS_OFFLINE", raising=False)
+    sample = _sample_payloads()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ep = request.url.path.rsplit("/", 1)[-1]
+        if ep == "FLR":
+            return httpx.Response(404)
+        if ep == "IPS":
+            return httpx.Response(500)
+        return httpx.Response(200, json=sample[ep])
+
+    client = DonkiClient(
+        api_key="TEST",
+        max_attempts=1,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(DonkiClientError):
+        build_snapshot_from_api(
+            start_date="2023-11-01",
+            end_date="2023-11-30",
+            out_dir=tmp_path / "snaps",
+            raw_dir=tmp_path / "raw",
+            client=client,
+            allow_missing={"FLR"},
+        )
+
+
+def test_merge_endpoint_does_not_refetch_existing_raw(monkeypatch, tmp_path: Path):
+    monkeypatch.delenv("HELIOS_OFFLINE", raising=False)
+    sample = _sample_payloads()
+    raw_dir = tmp_path / "raw"
+    snap_dir = tmp_path / "snaps"
+
+    # Pre-populate CME, CMEAnalysis, IPS, GST, SEP in raw_dir
+    for ep in ("CME", "CMEAnalysis", "IPS", "GST", "SEP"):
+        save_raw_response(
+            endpoint=ep,
+            params={"startDate": "2023-11-01", "endDate": "2023-11-30"},
+            payload=sample[ep],
+            raw_dir=raw_dir,
+        )
+
+    fetched: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ep = request.url.path.rsplit("/", 1)[-1]
+        fetched.append(ep)
+        return httpx.Response(200, json=sample[ep])
+
+    client = DonkiClient(api_key="TEST", max_attempts=1, transport=httpx.MockTransport(handler))
+    build_snapshot_from_api(
+        start_date="2023-11-01",
+        end_date="2023-11-30",
+        out_dir=snap_dir,
+        raw_dir=raw_dir,
+        client=client,
+        merge_endpoints={"FLR"},
+    )
+    assert set(fetched) == {"FLR"}
+    ds = load_dataset(
+        as_of=datetime(2023, 11, 13, 0, 0, tzinfo=timezone.utc),
+        snapshot_dir=snap_dir,
+        offline=True,
+    )
+    assert ds.flares is not None and len(ds.flares) == 1
+    assert len(ds.cmes or []) == 1
+
+
+def test_from_raw_performs_zero_network_calls(monkeypatch, tmp_path: Path):
+    sample = _sample_payloads()
+    raw_dir = tmp_path / "raw"
+    snap_dir = tmp_path / "snaps"
+    for ep in ("CME", "CMEAnalysis", "IPS", "GST", "SEP"):
+        save_raw_response(
+            endpoint=ep,
+            params={"startDate": "2023-11-01", "endDate": "2023-11-30"},
+            payload=sample[ep],
+            raw_dir=raw_dir,
+        )
+
+    def fail_network(*args, **kwargs):
+        raise AssertionError("Network call attempted during --from-raw")
+
+    monkeypatch.setattr(DonkiClient, "fetch", fail_network)
+    monkeypatch.setattr(httpx.Client, "get", fail_network)
+
+    rc = snapshot_main(
+        ["--from-raw", "--raw-dir", str(raw_dir), "--out", str(snap_dir), "--allow-missing", "FLR"]
+    )
+    assert rc == 0
+    raw_json = json.loads((snap_dir / "donki_snapshot.json").read_text(encoding="utf-8"))
+    assert raw_json["flares"] is None
+    assert raw_json["fetch_status"]["FLR"] == "unavailable_missing_raw"

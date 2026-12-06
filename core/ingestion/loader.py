@@ -36,6 +36,10 @@ DEFAULT_SNAPSHOT_DIR = Path("data/snapshots")
 SNAPSHOT_FILENAME = "donki_snapshot.json"
 
 
+class EndpointUnavailableError(RuntimeError):
+    """Raised when querying an endpoint whose snapshot field is null/unavailable."""
+
+
 def _require_utc(as_of: datetime) -> datetime:
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware (UTC). Naive datetimes are rejected.")
@@ -95,51 +99,75 @@ def load_dataset(
     lags = lag_config or PublicationLagConfig()
     ds = _load_unfiltered_dataset(snapshot_dir=snapshot_dir, raw_dir=raw_dir, offline=offline)
 
-    cmes = [
-        c
-        for c in ds.cmes
-        if (ts := _effective_pub_time(c.submission_time, c.start_time, "CME", lags)) is not None
-        and ts <= cutoff
-    ]
-    analyses = [
-        a.model_copy(
-            update={
-                "enlil_list": [
-                    e
-                    for e in a.enlil_list
-                    if e.model_completion_time is not None and e.model_completion_time <= cutoff
-                ]
-            }
-        )
-        for a in ds.cme_analyses
-        if (ts := _effective_pub_time(a.submission_time, a.time21_5, "CMEAnalysis", lags))
-        is not None
-        and ts <= cutoff
-    ]
-    ips = [
-        s
-        for s in ds.ips
-        if (ts := _effective_pub_time(s.submission_time, s.event_time, "IPS", lags)) is not None
-        and ts <= cutoff
-    ]
-    flares = [
-        f
-        for f in ds.flares
-        if (ts := _effective_pub_time(f.submission_time, f.begin_time, "FLR", lags)) is not None
-        and ts <= cutoff
-    ]
-    storms = [
-        g.model_copy(update={"all_kp_index": [k for k in g.all_kp_index if k.observed_time <= cutoff]})
-        for g in ds.storms
-        if (ts := _effective_pub_time(g.submission_time, g.start_time, "GST", lags)) is not None
-        and ts <= cutoff
-    ]
-    seps = [
-        p
-        for p in ds.seps
-        if (ts := _effective_pub_time(p.submission_time, p.event_time, "SEP", lags)) is not None
-        and ts <= cutoff
-    ]
+    cmes = (
+        None
+        if ds.cmes is None
+        else [
+            c
+            for c in ds.cmes
+            if (ts := _effective_pub_time(c.submission_time, c.start_time, "CME", lags)) is not None
+            and ts <= cutoff
+        ]
+    )
+    analyses = (
+        None
+        if ds.cme_analyses is None
+        else [
+            a.model_copy(
+                update={
+                    "enlil_list": [
+                        e
+                        for e in a.enlil_list
+                        if e.model_completion_time is not None and e.model_completion_time <= cutoff
+                    ]
+                }
+            )
+            for a in ds.cme_analyses
+            if (ts := _effective_pub_time(a.submission_time, a.time21_5, "CMEAnalysis", lags))
+            is not None
+            and ts <= cutoff
+        ]
+    )
+    ips = (
+        None
+        if ds.ips is None
+        else [
+            s
+            for s in ds.ips
+            if (ts := _effective_pub_time(s.submission_time, s.event_time, "IPS", lags)) is not None
+            and ts <= cutoff
+        ]
+    )
+    flares = (
+        None
+        if ds.flares is None
+        else [
+            f
+            for f in ds.flares
+            if (ts := _effective_pub_time(f.submission_time, f.begin_time, "FLR", lags)) is not None
+            and ts <= cutoff
+        ]
+    )
+    storms = (
+        None
+        if ds.storms is None
+        else [
+            g.model_copy(update={"all_kp_index": [k for k in g.all_kp_index if k.observed_time <= cutoff]})
+            for g in ds.storms
+            if (ts := _effective_pub_time(g.submission_time, g.start_time, "GST", lags)) is not None
+            and ts <= cutoff
+        ]
+    )
+    seps = (
+        None
+        if ds.seps is None
+        else [
+            p
+            for p in ds.seps
+            if (ts := _effective_pub_time(p.submission_time, p.event_time, "SEP", lags)) is not None
+            and ts <= cutoff
+        ]
+    )
 
     return NormalizedDataset(
         cmes=cmes,
@@ -148,11 +176,20 @@ def load_dataset(
         flares=flares,
         storms=storms,
         seps=seps,
+        fetch_status=ds.fetch_status,
     )
 
 
+def _require_available(value: Any, endpoint: str, fetch_status: dict[str, str]) -> Any:
+    if value is None:
+        status = fetch_status.get(endpoint, "unavailable")
+        raise EndpointUnavailableError(f"DONKI endpoint {endpoint!r} is unavailable in snapshot (status={status}).")
+    return value
+
+
 def query_cmes(as_of: datetime, **kwargs: Any) -> list[CME]:
-    return load_dataset(as_of=as_of, **kwargs).cmes
+    ds = load_dataset(as_of=as_of, **kwargs)
+    return _require_available(ds.cmes, "CME", ds.fetch_status)
 
 
 def query_cme_analyses(
@@ -160,23 +197,28 @@ def query_cme_analyses(
     cme_id: str | None = None,
     **kwargs: Any,
 ) -> list[CMEAnalysis]:
-    analyses = load_dataset(as_of=as_of, **kwargs).cme_analyses
+    ds = load_dataset(as_of=as_of, **kwargs)
+    analyses = _require_available(ds.cme_analyses, "CMEAnalysis", ds.fetch_status)
     if cme_id is not None:
         return [a for a in analyses if a.associated_cme_id == cme_id]
     return analyses
 
 
 def query_ips(as_of: datetime, **kwargs: Any) -> list[IPS]:
-    return load_dataset(as_of=as_of, **kwargs).ips
+    ds = load_dataset(as_of=as_of, **kwargs)
+    return _require_available(ds.ips, "IPS", ds.fetch_status)
 
 
 def query_flares(as_of: datetime, **kwargs: Any) -> list[FLR]:
-    return load_dataset(as_of=as_of, **kwargs).flares
+    ds = load_dataset(as_of=as_of, **kwargs)
+    return _require_available(ds.flares, "FLR", ds.fetch_status)
 
 
 def query_storms(as_of: datetime, **kwargs: Any) -> list[GST]:
-    return load_dataset(as_of=as_of, **kwargs).storms
+    ds = load_dataset(as_of=as_of, **kwargs)
+    return _require_available(ds.storms, "GST", ds.fetch_status)
 
 
 def query_seps(as_of: datetime, **kwargs: Any) -> list[SEP]:
-    return load_dataset(as_of=as_of, **kwargs).seps
+    ds = load_dataset(as_of=as_of, **kwargs)
+    return _require_available(ds.seps, "SEP", ds.fetch_status)
