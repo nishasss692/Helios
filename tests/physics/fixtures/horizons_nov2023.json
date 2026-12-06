@@ -1,0 +1,42 @@
+{
+  "notes": "Real JPL Horizons observer ephemeris for Mars (499) from Geocentric Earth (500@399).",
+  "query_params": {
+    "CENTER": "'500@399'",
+    "COMMAND": "'499'",
+    "CSV_FORMAT": "'YES'",
+    "EPHEM_TYPE": "'OBSERVER'",
+    "MAKE_EPHEM": "'YES'",
+    "OBJ_DATA": "'NO'",
+    "QUANTITIES": "'21,23'",
+    "TLIST": "'2023-11-11 00:00','2023-11-15 00:00','2023-11-18 00:00','2023-11-20 00:00','2023-11-25 00:00'",
+    "format": "json"
+  },
+  "records": [
+    {
+      "light_time_s": 1265.3426934,
+      "sep_angle_deg": 2.1973,
+      "timestamp_utc": "2023-11-11T00:00:00Z"
+    },
+    {
+      "light_time_s": 1262.8268640000001,
+      "sep_angle_deg": 0.9837,
+      "timestamp_utc": "2023-11-15T00:00:00Z"
+    },
+    {
+      "light_time_s": 1260.69636,
+      "sep_angle_deg": 0.1337,
+      "timestamp_utc": "2023-11-18T00:00:00Z"
+    },
+    {
+      "light_time_s": 1259.1636773999999,
+      "sep_angle_deg": 0.5482,
+      "timestamp_utc": "2023-11-20T00:00:00Z"
+    },
+    {
+      "light_time_s": 1254.9584832,
+      "sep_angle_deg": 2.0403,
+      "timestamp_utc": "2023-11-25T00:00:00Z"
+    }
+  ],
+  "source_url": "https://ssd.jpl.nasa.gov/api/horizons.api"
+}

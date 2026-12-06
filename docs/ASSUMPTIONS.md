@@ -8,7 +8,9 @@ Anything here is an **assumption, not a learned result**. Show these in the UI a
 | gamma prior | log-uniform 0.1e-7 to 2e-7 1/km | `Priors` | Literature range; to be calibrated on matched events |
 | Solar wind w prior | N(400, 50) km/s, clipped 250-700 | `Priors` | Heuristic; calibrate |
 | DONKI speed uncertainty | 10% | `Priors.v0_rel_sigma` | Heuristic |
-| SEP-angle thresholds | degraded < ~5 deg, severe < ~2-3 deg | geometry config | Mission-specific; anchor to a published source before claiming |
+| SEP-angle thresholds | degraded < 5.0 deg, moratorium < 2.2 deg (0.0h pad) | `core/physics/geometry.py` | Heuristic thresholds; `2.2` deg brackets the Nov 11–25, 2023 Mars conjunction moratorium |
+| Occlusion angular margin | 0.1 deg beyond Sun/Moon/Mars disk | `core/physics/geometry.py` | Heuristic corona/pointing margin |
+| Deep-space station sites | Goldstone, Madrid, Canberra (~120 deg apart), min_el = 10 deg | `core/physics/geometry.py` | Approximate DSN coordinates; configurable |
 | Link-risk weights k_i (geom, los_cme, local, ground) | TBD (versioned config) | `core/risk_scheduler` | Heuristic; run sensitivity sweep |
 | Mars Nov 2023 conjunction dates | 2023-11-11 to 2023-11-25 (moratorium) | `tests/physics` | Verified vs NASA JPL announcement: https://www.jpl.nasa.gov/news/nasas-mars-fleet-will-still-conduct-science-while-lying-low/ |
 | DONKI fallback publication lags | CME 4h, CMEAnalysis 4h, IPS 2h, FLR 1h, GST 3h, SEP 1h | `core/ingestion/config.py` | Conservative heuristic lags applied when `submissionTime` is missing (`as_of_basis="fallback_lag"`) |

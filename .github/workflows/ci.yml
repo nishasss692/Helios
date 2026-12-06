@@ -11,6 +11,15 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
+      - name: Cache DE440s ephemeris
+        uses: actions/cache@v4
+        id: cache-ephemeris
+        with:
+          path: data/ephemeris/de440s.bsp
+          key: skyfield-de440s-v1
+      - name: Download DE440s ephemeris
+        if: steps.cache-ephemeris.outputs.cache-hit != 'true'
+        run: python -c "from pathlib import Path; from skyfield.api import Loader; Path('data/ephemeris').mkdir(parents=True, exist_ok=True); Loader('data/ephemeris')('de440s.bsp')"
       - run: ruff check .
       - run: python -m pytest -q
         env: { HELIOS_OFFLINE: "1" }
