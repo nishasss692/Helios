@@ -9,6 +9,7 @@ from core.ingestion.normalize import IPS, CMEAnalysis, NormalizedDataset
 from core.physics.dbm import DEFAULT_R0_KM
 from core.physics.ensemble import (
     EnsembleConfig,
+    ObserverTrack,
     assimilate_shock,
     dedupe_analyses,
     run_cme_ensemble,
@@ -19,6 +20,7 @@ from core.physics.geometry import DEFAULT_EPHEMERIS_DIR, DEFAULT_EPHEMERIS_FILE
 HAS_DE440S = (DEFAULT_EPHEMERIS_DIR / DEFAULT_EPHEMERIS_FILE).exists()
 SKIP_REASON = f"{DEFAULT_EPHEMERIS_FILE} not found in {DEFAULT_EPHEMERIS_DIR}"
 DAY1_FIXTURE = Path("data/snapshots/day1/day1_fixture.json")
+STEREOA_FIXTURE = Path("tests/physics/fixtures/stereoa_nov2023.json")
 
 
 def test_dedupe_analyses_respects_as_of_and_keeps_sources():
@@ -111,8 +113,15 @@ def test_assimilation_modes_and_ess_collapse(tmp_path: Path):
         longitude=6.0,
         half_angle=49.0,
     )
-    cfg = EnsembleConfig(out_dir=tmp_path)
+    track = ObserverTrack.from_horizons_json(STEREOA_FIXTURE, name="STEREO A")
+    cfg = EnsembleConfig(out_dir=tmp_path, observer_tracks={"stereo a": track})
     prior, arrays = run_cme_ensemble(analysis, target="earth", as_of=t_sub, n=2000, seed=7, config=cfg)
+
+    # STEREO-A can also be targeted directly using its ObserverTrack for hit/flank/miss
+    sta_summary, _ = run_cme_ensemble(
+        analysis, target="stereo a", as_of=t_sub, n=500, seed=7, config=cfg, ensemble_id="sta_target"
+    )
+    assert 0.0 <= sta_summary.hit_prob <= 1.0
 
     ips = IPS(
         activity_id="IPS-STA",
@@ -123,9 +132,11 @@ def test_assimilation_modes_and_ess_collapse(tmp_path: Path):
     )
     # In published mode before Nov 29 submission_time -> rejected
     with pytest.raises(ValueError, match="not usable"):
-        assimilate_shock(prior, arrays, analysis, ips, as_of=datetime(2023, 11, 25, 6, 0, tzinfo=timezone.utc))
+        assimilate_shock(
+            prior, arrays, analysis, ips, as_of=datetime(2023, 11, 25, 6, 0, tzinfo=timezone.utc), config=cfg
+        )
 
-    # In idealized mode at Nov 25 06:00Z -> allowed
+    # In idealized mode at Nov 25 06:00Z -> allowed, with regularized resampling
     post, outcome = assimilate_shock(
         prior,
         arrays,
@@ -137,10 +148,12 @@ def test_assimilation_modes_and_ess_collapse(tmp_path: Path):
         config=cfg,
     )
     assert post.prior_ref == prior.ensemble_id
-    assert post.ess == outcome.ess
+    assert post.ess == outcome.ess_before
+    assert outcome.ess_after == 2000.0
+    assert outcome.n_unique_members == 2000
 
     # Extreme outlier shock -> ESS collapse triggers fallback
-    outlier_ips = ips.model_copy(update={"event_time": t_ref + timedelta(hours=500)})
+    outlier_ips = ips.model_copy(update={"event_time": t_ref + timedelta(hours=180)})
     _, outlier_outcome = assimilate_shock(
         prior,
         arrays,

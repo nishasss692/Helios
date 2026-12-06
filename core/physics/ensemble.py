@@ -1,6 +1,7 @@
 """CME ensemble propagation, hit/flank/miss classification, and shock assimilation. OWNER: Person A."""
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -13,7 +14,12 @@ from skyfield.api import Loader
 
 from core.contracts import EnsembleSummary, Quantiles, TimeQuantiles
 from core.ingestion.normalize import IPS, CMEAnalysis
-from core.physics.assimilation import AssimilationOutcome, reweight_and_resample
+from core.physics.assimilation import (
+    AssimilationOutcome,
+    count_unique_members,
+    regularize_parameters,
+    reweight_and_resample,
+)
 from core.physics.dbm import AU_KM, DEFAULT_R0_KM, Priors, arrival_time_s, sample_members, speed_kms
 from core.physics.geometry import DEFAULT_EPHEMERIS_DIR, DEFAULT_EPHEMERIS_FILE
 from core.physics.missions import resolve_target_body
@@ -32,6 +38,40 @@ _SKYFIELD_BODIES = {
 
 
 @dataclass(frozen=True)
+class ObserverTrack:
+    """Heliocentric ICRF/J2000 position track (AU) for spacecraft not in DE440s (e.g. STEREO-A)."""
+
+    name: str
+    timestamps: tuple[datetime, ...]
+    xyz_au: np.ndarray  # shape (N, 3)
+
+    @classmethod
+    def from_horizons_json(cls, path: Path, name: str | None = None) -> "ObserverTrack":
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        records = payload["records"]
+        ts = tuple(
+            datetime.fromisoformat(r["timestamp_utc"].replace("Z", "+00:00")).astimezone(timezone.utc)
+            for r in records
+        )
+        xyz = np.array([[float(r["x_au"]), float(r["y_au"]), float(r["z_au"])] for r in records], dtype=float)
+        return cls(name=name or str(payload.get("target", path.stem)), timestamps=ts, xyz_au=xyz)
+
+    def position_au_at(self, when: datetime) -> np.ndarray:
+        t_utc = _require_utc(when)
+        t_s = t_utc.timestamp()
+        grid_s = np.array([t.timestamp() for t in self.timestamps], dtype=float)
+        if t_s < grid_s[0] or t_s > grid_s[-1]:
+            raise ValueError(
+                f"Timestamp {t_utc.isoformat()} outside ObserverTrack {self.name!r} range "
+                f"[{self.timestamps[0].isoformat()}, {self.timestamps[-1].isoformat()}]."
+            )
+        return np.array(
+            [np.interp(t_s, grid_s, self.xyz_au[:, k]) for k in range(3)],
+            dtype=float,
+        )
+
+
+@dataclass(frozen=True)
 class EnsembleConfig:
     """Heuristic configuration for CME ensembles and shock assimilation (see docs/ASSUMPTIONS.md)."""
 
@@ -46,7 +86,8 @@ class EnsembleConfig:
     obs_sigma_h: float = 3.0
     min_ess: float = 25.0
     resample_ratio: float = 0.5
-    stereo_a_au: float = 0.96
+    jitter_frac: float = 0.05
+    observer_tracks: dict[str, ObserverTrack] = field(default_factory=dict)
     ephemeris_dir: Path = DEFAULT_EPHEMERIS_DIR
     ephemeris_file: str = DEFAULT_EPHEMERIS_FILE
     out_dir: Path = Path("data/cache/ensembles")
@@ -83,7 +124,6 @@ def dedupe_analyses(analyses: list[CMEAnalysis], as_of: datetime) -> list[Dedupe
 
     out: list[DedupedAnalysis] = []
     for items in grouped.values():
-        # Prefer the copy with a non-empty enlil_list if one came from /CME and one from /CMEAnalysis.
         best = max(items, key=lambda x: len(x.enlil_list))
         sources = tuple(sorted({(x.catalog or x.link or "DONKI") for x in items}))
         out.append(DedupedAnalysis(analysis=best, sources=sources))
@@ -112,16 +152,26 @@ def target_state_heeq(
     when: datetime,
     ephemeris_dir: Path = DEFAULT_EPHEMERIS_DIR,
     ephemeris_file: str = DEFAULT_EPHEMERIS_FILE,
+    observer_track: ObserverTrack | None = None,
 ) -> tuple[float, float, float]:
     """Return ``(distance_km, lon_heeq_deg, lat_heeq_deg)`` of ``target_body`` at ``when``."""
+    t_utc = _require_utc(when)
     ts, eph = _cached_ephemeris(str(ephemeris_dir), ephemeris_file)
-    sf_t = ts.from_datetimes([_require_utc(when)])
+    sf_t = ts.from_datetimes([t_utc])
     sun = eph[_SKYFIELD_BODIES["sun"]]
     earth = eph[_SKYFIELD_BODIES["earth"]]
-    body = eph[_SKYFIELD_BODIES[target_body]]
-
     r_earth = _icrf_to_ecliptic((earth - sun).at(sf_t).xyz.au[:, 0])
-    r_targ = _icrf_to_ecliptic((body - sun).at(sf_t).xyz.au[:, 0])
+
+    if observer_track is not None:
+        r_targ = _icrf_to_ecliptic(observer_track.position_au_at(t_utc))
+    else:
+        key = target_body.strip().lower()
+        if key not in _SKYFIELD_BODIES:
+            raise KeyError(
+                f"Target {target_body!r} not in DE440s; provide an ObserverTrack."
+            )
+        body = eph[_SKYFIELD_BODIES[key]]
+        r_targ = _icrf_to_ecliptic((body - sun).at(sf_t).xyz.au[:, 0])
 
     dist_au = float(np.linalg.norm(r_targ))
     lon_earth = math.atan2(r_earth[1], r_earth[0])
@@ -139,16 +189,21 @@ def solve_target_arrival_geometry(
     r0_km: float,
     ephemeris_dir: Path = DEFAULT_EPHEMERIS_DIR,
     ephemeris_file: str = DEFAULT_EPHEMERIS_FILE,
+    observer_track: ObserverTrack | None = None,
     max_iters: int = 8,
     tol_s: float = 60.0,
 ) -> tuple[float, float, float, int]:
     """Fixed-point iteration for ``(distance_km, lon_heeq_deg, lat_heeq_deg, iters)`` at arrival."""
     t_arr_s = 0.0
-    dist_km, lon_deg, lat_deg = target_state_heeq(target_body, t_ref, ephemeris_dir, ephemeris_file)
+    dist_km, lon_deg, lat_deg = target_state_heeq(
+        target_body, t_ref, ephemeris_dir, ephemeris_file, observer_track=observer_track
+    )
     for it in range(1, max_iters + 1):
         t_new_s = float(arrival_time_s(v0_kms, priors.w_mean, priors.gamma_low, dist_km, r0=r0_km))
         t_arr_dt = t_ref + timedelta(seconds=t_new_s)
-        dist_km, lon_deg, lat_deg = target_state_heeq(target_body, t_arr_dt, ephemeris_dir, ephemeris_file)
+        dist_km, lon_deg, lat_deg = target_state_heeq(
+            target_body, t_arr_dt, ephemeris_dir, ephemeris_file, observer_track=observer_track
+        )
         if abs(t_new_s - t_arr_s) < tol_s:
             return dist_km, lon_deg, lat_deg, it
         t_arr_s = t_new_s
@@ -229,6 +284,20 @@ def _save_ensemble_arrays(
     return full_path, thinned_path
 
 
+def _resolve_target_and_track(
+    target: str,
+    cfg: EnsembleConfig,
+    observer_track: ObserverTrack | None,
+) -> tuple[str, ObserverTrack | None]:
+    if observer_track is not None:
+        return target.strip().lower(), observer_track
+    norm_tracks = {k.strip().lower(): v for k, v in cfg.observer_tracks.items()}
+    key = target.strip().lower()
+    if key in norm_tracks:
+        return key, norm_tracks[key]
+    return resolve_target_body(target), None
+
+
 def run_cme_ensemble(
     analysis: CMEAnalysis,
     target: str,
@@ -237,6 +306,7 @@ def run_cme_ensemble(
     seed: int = 0,
     config: EnsembleConfig | None = None,
     ensemble_id: str | None = None,
+    observer_track: ObserverTrack | None = None,
 ) -> tuple[EnsembleSummary, dict[str, np.ndarray]]:
     """Propagate a 5,000-member DBM ensemble for ``analysis`` toward ``target``."""
     cfg = config or EnsembleConfig()
@@ -248,7 +318,7 @@ def run_cme_ensemble(
     if analysis.longitude is None or analysis.latitude is None or analysis.half_angle is None:
         raise ValueError("CMEAnalysis must have non-null longitude, latitude, and half_angle.")
 
-    target_body = resolve_target_body(target)
+    target_body, track = _resolve_target_and_track(target, cfg, observer_track)
     t_ref = _require_utc(analysis.time21_5)
     dist_km, targ_lon_deg, targ_lat_deg, _ = solve_target_arrival_geometry(
         target_body=target_body,
@@ -258,6 +328,7 @@ def run_cme_ensemble(
         r0_km=cfg.r0_km,
         ephemeris_dir=cfg.ephemeris_dir,
         ephemeris_file=cfg.ephemeris_file,
+        observer_track=track,
     )
 
     v0, w, gamma = sample_members(analysis.speed, n=n, seed=seed, priors=cfg.priors)
@@ -279,7 +350,7 @@ def run_cme_ensemble(
     t_q, v_q = _compute_quantiles(t_ref, arrival_h, arrival_v, is_hit)
 
     cme_id = analysis.associated_cme_id or "unknown-cme"
-    eid = ensemble_id or f"{cme_id}_{target_body}_s{seed}"
+    eid = ensemble_id or f"{cme_id}_{target_body.replace(' ', '_')}_s{seed}"
     arrays = {
         "arrival_hours": arrival_h,
         "arrival_speed_kms": arrival_v,
@@ -315,23 +386,6 @@ def run_cme_ensemble(
     return summary, arrays
 
 
-def _observer_distance_km(
-    location: str | None,
-    when: datetime,
-    cfg: EnsembleConfig,
-) -> float:
-    loc = (location or "").strip().lower()
-    if loc == "earth":
-        d_km, _, _ = target_state_heeq("earth", when, cfg.ephemeris_dir, cfg.ephemeris_file)
-        return d_km
-    if loc == "mars":
-        d_km, _, _ = target_state_heeq("mars", when, cfg.ephemeris_dir, cfg.ephemeris_file)
-        return d_km
-    if loc == "stereo a":
-        return cfg.stereo_a_au * AU_KM
-    raise ValueError(f"Unsupported IPS observer location for assimilation: {location!r}")
-
-
 def assimilate_shock(
     prior_summary: EnsembleSummary,
     prior_arrays: dict[str, np.ndarray],
@@ -341,6 +395,7 @@ def assimilate_shock(
     obs_mode: ObsMode = "published",
     seed: int = 0,
     config: EnsembleConfig | None = None,
+    observer_track: ObserverTrack | None = None,
 ) -> tuple[EnsembleSummary, AssimilationOutcome]:
     """Assimilate an observed IPS shock into a prior ensemble and produce posterior ``EnsembleSummary``."""
     cfg = config or EnsembleConfig()
@@ -355,7 +410,12 @@ def assimilate_shock(
             f"IPS {ips.activity_id} is not usable at as_of={cutoff.isoformat()} under obs_mode={obs_mode!r}."
         )
 
-    d_obs_km = _observer_distance_km(ips.location, ips.event_time, cfg)
+    loc = (ips.location or "").strip().lower()
+    norm_tracks = {k.strip().lower(): v for k, v in cfg.observer_tracks.items()}
+    track = observer_track or norm_tracks.get(loc)
+    d_obs_km, _, _ = target_state_heeq(
+        loc, ips.event_time, cfg.ephemeris_dir, cfg.ephemeris_file, observer_track=track
+    )
     obs_h = (ips.event_time - t_ref).total_seconds() / 3600.0
 
     v0 = prior_arrays["v0"]
@@ -374,7 +434,25 @@ def assimilate_shock(
 
     if outcome.resampled_indices is not None:
         idx = outcome.resampled_indices
-        v0_post, w_post, gamma_post = v0[idx], w[idx], gamma[idx]
+        v0_post, w_post, gamma_post = regularize_parameters(
+            v0[idx],
+            w[idx],
+            gamma[idx],
+            seed=seed + 2,
+            jitter_frac=cfg.jitter_frac,
+            w_min=cfg.priors.w_min,
+            w_max=cfg.priors.w_max,
+        )
+        n_unique = count_unique_members(v0_post, w_post, gamma_post)
+        outcome = AssimilationOutcome(
+            weights=outcome.weights,
+            ess=outcome.ess,
+            ess_before=outcome.ess_before,
+            ess_after=outcome.ess_after,
+            n_unique_members=n_unique,
+            resampled_indices=outcome.resampled_indices,
+            ess_collapsed=outcome.ess_collapsed,
+        )
         is_hit = prior_arrays["is_hit"][idx]
         is_flank = prior_arrays["is_flank"][idx]
         cme_lon = prior_arrays["cme_lon_deg"][idx]
@@ -425,7 +503,7 @@ def assimilate_shock(
         flank_prob=flank_prob,
         quantiles_arrival=t_q,
         quantiles_speed_kms=v_q,
-        ess=outcome.ess,
+        ess=outcome.ess_before,
         thinned_points_ref=str(thinned_path),
         prior_ref=prior_summary.ensemble_id,
         config_version=cfg.config_version,
