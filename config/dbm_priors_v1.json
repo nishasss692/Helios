@@ -1,0 +1,26 @@
+{
+  "config_version": "priors-v1",
+  "fit_metadata": {
+    "maxiter": 120,
+    "method": "Nelder-Mead",
+    "n_members_opt": 1000,
+    "n_train_events": 76,
+    "nfev": 200,
+    "nit": 120,
+    "seed": 0,
+    "train_crps_h": 7.576245096837963
+  },
+  "flank_margin_deg": 10.0,
+  "priors": {
+    "gamma_high": 9.452743110454448e-07,
+    "gamma_low": 1.098055018407403e-08,
+    "v0_rel_sigma": 0.1099306919613979,
+    "w_max": 700.0,
+    "w_mean": 521.8549027557975,
+    "w_min": 250.0,
+    "w_sigma": 62.80349419981245
+  },
+  "sigma_half_angle_deg": 5.0,
+  "sigma_lat_deg": 5.0,
+  "sigma_lon_deg": 8.166363829887775
+}

@@ -9,17 +9,17 @@ from datetime import timedelta
 class PublicationLagConfig:
     """Conservative fallback publication lags when DONKI ``submissionTime`` is absent.
 
-    These are heuristic defaults (documented in ``docs/ASSUMPTIONS.md``) so ``as_of``
-    queries never leak an event at its raw physical onset time before a report could
-    have been published.
+    Set to the 2022-2023 TRAIN-split empirical p90 reporting lags (documented in
+    ``docs/ASSUMPTIONS.md``). These fallbacks never fired on the 2022-2024 DONKI
+    dataset because ``submissionTime`` was present on 100% of records.
     """
 
-    cme_lag_s: int = 4 * 3600
-    cme_analysis_lag_s: int = 4 * 3600
-    ips_lag_s: int = 2 * 3600
-    flr_lag_s: int = 1 * 3600
-    gst_lag_s: int = 3 * 3600
-    sep_lag_s: int = 1 * 3600
+    cme_lag_s: int = round(25.43 * 3600)          # 25.43 h
+    cme_analysis_lag_s: int = round(19.03 * 3600)  # 19.03 h
+    ips_lag_s: int = round(301.23 * 3600)          # 301.23 h
+    flr_lag_s: int = 3600                          # 1.00 h (FLR 404 in 2022-2024)
+    gst_lag_s: int = round(59.84 * 3600)           # 59.84 h
+    sep_lag_s: int = round(51.00 * 3600)           # 51.00 h
 
     def lag_for(self, kind: str) -> timedelta:
         mapping = {

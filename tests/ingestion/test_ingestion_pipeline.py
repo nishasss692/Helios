@@ -5,6 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from core.ingestion.config import PublicationLagConfig
 from core.ingestion.donki import DonkiClient, DonkiClientError
 from core.ingestion.loader import (
     EndpointUnavailableError,
@@ -61,47 +62,56 @@ def test_normalize_explicit_nulls_and_preserves_all_cme_analyses():
 def test_as_of_filtering_never_leaks_later_analyses_or_events(tmp_path: Path):
     snap_dir = tmp_path / "snapshots"
     build_snapshot_from_payloads(_sample_payloads(), out_dir=snap_dir)
+    test_lags = PublicationLagConfig(
+        cme_lag_s=4 * 3600,
+        cme_analysis_lag_s=4 * 3600,
+        ips_lag_s=2 * 3600,
+        flr_lag_s=3600,
+        gst_lag_s=3 * 3600,
+        sep_lag_s=3600,
+    )
 
     # At 16:00Z on Nov 9:
     # - 14:00Z analysis is visible (submission_time <= 16:00Z), and only its 15:00Z Enlil run
     #   (not the 18:00Z Enlil run) is visible!
-    # - CME (startTime 12:00Z, no submissionTime, default lag 4h -> 16:00Z) is visible.
-    # - FLR (beginTime 11:30Z, no submissionTime, default lag 1h -> 12:30Z) is visible.
-    # - SEP (eventTime 13:15Z, no submissionTime, default lag 1h -> 14:15Z) is visible.
+    # - CME (startTime 12:00Z, no submissionTime, test_lags 4h -> 16:00Z) is visible.
+    # - FLR (beginTime 11:30Z, no submissionTime, test_lags 1h -> 12:30Z) is visible.
+    # - SEP (eventTime 13:15Z, no submissionTime, test_lags 1h -> 14:15Z) is visible.
     t_early = datetime(2023, 11, 9, 16, 0, tzinfo=timezone.utc)
     analyses_early = query_cme_analyses(
         as_of=t_early,
         cme_id="2023-11-09T12:00:00-CME-001",
         snapshot_dir=snap_dir,
         offline=True,
+        lag_config=test_lags,
     )
     assert [a.speed for a in analyses_early] == [650.0]
     assert len(analyses_early[0].enlil_list) == 1
     assert analyses_early[0].enlil_list[0].model_completion_time == datetime(
         2023, 11, 9, 15, 0, tzinfo=timezone.utc
     )
-    assert len(query_cmes(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
-    assert len(query_flares(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
-    assert len(query_seps(as_of=t_early, snapshot_dir=snap_dir, offline=True)) == 1
-    assert query_ips(as_of=t_early, snapshot_dir=snap_dir, offline=True) == []
-    assert query_storms(as_of=t_early, snapshot_dir=snap_dir, offline=True) == []
+    assert len(query_cmes(as_of=t_early, snapshot_dir=snap_dir, offline=True, lag_config=test_lags)) == 1
+    assert len(query_flares(as_of=t_early, snapshot_dir=snap_dir, offline=True, lag_config=test_lags)) == 1
+    assert len(query_seps(as_of=t_early, snapshot_dir=snap_dir, offline=True, lag_config=test_lags)) == 1
+    assert query_ips(as_of=t_early, snapshot_dir=snap_dir, offline=True, lag_config=test_lags) == []
+    assert query_storms(as_of=t_early, snapshot_dir=snap_dir, offline=True, lag_config=test_lags) == []
 
     # At 10:00Z on Nov 12:
-    # - GST (startTime 09:00Z, no submissionTime, default lag 3h -> 12:00Z) is NOT visible yet!
-    # - IPS (eventTime 06:10Z, no submissionTime, default lag 2h -> 08:10Z) IS visible.
+    # - GST (startTime 09:00Z, no submissionTime, test_lags 3h -> 12:00Z) is NOT visible yet!
+    # - IPS (eventTime 06:10Z, no submissionTime, test_lags 2h -> 08:10Z) IS visible.
     t_mid = datetime(2023, 11, 12, 10, 0, tzinfo=timezone.utc)
-    assert len(query_ips(as_of=t_mid, snapshot_dir=snap_dir, offline=True)) == 1
-    assert query_storms(as_of=t_mid, snapshot_dir=snap_dir, offline=True) == []
+    assert len(query_ips(as_of=t_mid, snapshot_dir=snap_dir, offline=True, lag_config=test_lags)) == 1
+    assert query_storms(as_of=t_mid, snapshot_dir=snap_dir, offline=True, lag_config=test_lags) == []
 
     # At 12:30Z on Nov 12: GST is now visible, with only the 09:00Z Kp reading (not 15:00Z).
     t_gst = datetime(2023, 11, 12, 12, 30, tzinfo=timezone.utc)
-    storms_gst = query_storms(as_of=t_gst, snapshot_dir=snap_dir, offline=True)
+    storms_gst = query_storms(as_of=t_gst, snapshot_dir=snap_dir, offline=True, lag_config=test_lags)
     assert len(storms_gst) == 1
     assert [k.kp_index for k in storms_gst[0].all_kp_index] == [5.33]
 
     # At 00:00Z on Nov 13: all 3 analyses, both Enlil runs, and both Kp readings are visible.
     t_late = datetime(2023, 11, 13, 0, 0, tzinfo=timezone.utc)
-    ds_late = load_dataset(as_of=t_late, snapshot_dir=snap_dir, offline=True)
+    ds_late = load_dataset(as_of=t_late, snapshot_dir=snap_dir, offline=True, lag_config=test_lags)
     assert len(ds_late.cme_analyses) == 3
     assert len(ds_late.cme_analyses[0].enlil_list) == 2
     assert len(ds_late.storms[0].all_kp_index) == 2
