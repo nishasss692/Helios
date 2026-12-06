@@ -20,7 +20,7 @@ from core.physics.geometry import DEFAULT_EPHEMERIS_DIR, DEFAULT_EPHEMERIS_FILE
 HAS_DE440S = (DEFAULT_EPHEMERIS_DIR / DEFAULT_EPHEMERIS_FILE).exists()
 SKIP_REASON = f"{DEFAULT_EPHEMERIS_FILE} not found in {DEFAULT_EPHEMERIS_DIR}"
 DAY1_FIXTURE = Path("data/snapshots/day1/day1_fixture.json")
-STEREOA_FIXTURE = Path("tests/physics/fixtures/stereoa_nov2023.json")
+STEREOA_FIXTURE = Path("tests/physics/fixtures/stereoa_2022_2024.json")
 
 
 def test_dedupe_analyses_respects_as_of_and_keeps_sources():
@@ -135,6 +135,29 @@ def test_assimilation_modes_and_ess_collapse(tmp_path: Path):
         assimilate_shock(
             prior, arrays, analysis, ips, as_of=datetime(2023, 11, 25, 6, 0, tzinfo=timezone.utc), config=cfg
         )
+
+    # In latency mode (default 2.0h): event_time 04:30Z -> usable at 06:30Z, rejected at 06:00Z
+    with pytest.raises(ValueError, match="not usable"):
+        assimilate_shock(
+            prior,
+            arrays,
+            analysis,
+            ips,
+            as_of=datetime(2023, 11, 25, 6, 0, tzinfo=timezone.utc),
+            obs_mode="latency",
+            config=cfg,
+        )
+    post_lat, _ = assimilate_shock(
+        prior,
+        arrays,
+        analysis,
+        ips,
+        as_of=datetime(2023, 11, 25, 6, 30, tzinfo=timezone.utc),
+        obs_mode="latency",
+        seed=7,
+        config=cfg,
+    )
+    assert post_lat.prior_ref == prior.ensemble_id
 
     # In idealized mode at Nov 25 06:00Z -> allowed, with regularized resampling
     post, outcome = assimilate_shock(

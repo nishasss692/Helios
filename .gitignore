@@ -12,5 +12,6 @@ frontend/dist/
 data/raw/
 data/cache/
 data/ephemeris/
+data/snapshots/full/
 *.sqlite
 *.db

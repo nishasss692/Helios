@@ -8,6 +8,7 @@ import pytest
 from core.ingestion.donki import DonkiClient, DonkiClientError
 from core.ingestion.loader import (
     EndpointUnavailableError,
+    SplitGuardError,
     load_dataset,
     query_cme_analyses,
     query_cmes,
@@ -19,6 +20,7 @@ from core.ingestion.loader import (
 from core.ingestion.normalize import normalize_payloads
 from core.ingestion.raw_store import load_raw_envelopes, save_raw_response
 from core.ingestion.snapshot import (
+    RateLimitBudgetStop,
     build_snapshot_from_api,
     build_snapshot_from_payloads,
     build_snapshot_from_raw,
@@ -345,3 +347,41 @@ def test_from_raw_performs_zero_network_calls(monkeypatch, tmp_path: Path):
     raw_json = json.loads((snap_dir / "donki_snapshot.json").read_text(encoding="utf-8"))
     assert raw_json["flares"] is None
     assert raw_json["fetch_status"]["FLR"] == "unavailable_missing_raw"
+
+
+def test_split_guard_blocks_test_and_holdout_unless_allowed(tmp_path: Path):
+    snap_dir = tmp_path / "snapshots"
+    build_snapshot_from_payloads(_sample_payloads(), out_dir=snap_dir)
+
+    t_test = datetime(2024, 6, 1, 0, 0, tzinfo=timezone.utc)
+    t_holdout = datetime(2025, 3, 1, 0, 0, tzinfo=timezone.utc)
+    with pytest.raises(SplitGuardError):
+        load_dataset(as_of=t_test, snapshot_dir=snap_dir, offline=True)
+    with pytest.raises(SplitGuardError):
+        load_dataset(as_of=t_holdout, snapshot_dir=snap_dir, offline=True)
+
+    ds = load_dataset(as_of=t_test, snapshot_dir=snap_dir, offline=True, allow_non_train=True)
+    assert len(ds.cmes or []) == 1
+
+
+def test_snapshot_stops_cleanly_below_rate_limit_floor(monkeypatch, tmp_path: Path):
+    monkeypatch.delenv("HELIOS_OFFLINE", raising=False)
+    sample = _sample_payloads()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ep = request.url.path.rsplit("/", 1)[-1]
+        return httpx.Response(200, json=sample[ep], headers={"X-RateLimit-Remaining": "50"})
+
+    client = DonkiClient(api_key="TEST", max_attempts=1, transport=httpx.MockTransport(handler))
+    raw_dir = tmp_path / "raw"
+    with pytest.raises(RateLimitBudgetStop, match="below floor"):
+        build_snapshot_from_api(
+            start_date="2023-11-01",
+            end_date="2023-11-14",
+            out_dir=tmp_path / "snaps",
+            raw_dir=raw_dir,
+            client=client,
+            min_rate_limit_remaining=100,
+        )
+    # First chunk was saved before stopping
+    assert len(load_raw_envelopes(raw_dir, endpoint="CME")) == 1

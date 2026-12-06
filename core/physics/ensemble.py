@@ -23,7 +23,7 @@ from core.physics.dbm import AU_KM, DEFAULT_R0_KM, Priors, arrival_time_s, sampl
 from core.physics.geometry import DEFAULT_EPHEMERIS_DIR, DEFAULT_EPHEMERIS_FILE
 from core.physics.missions import resolve_target_body
 
-ObsMode = Literal["published", "idealized"]
+ObsMode = Literal["published", "latency", "idealized"]
 
 _OBLIQUITY_RAD = math.radians(23.4392911)
 _COS_OBL = math.cos(_OBLIQUITY_RAD)
@@ -83,6 +83,7 @@ class EnsembleConfig:
     flank_margin_deg: float = 10.0
     thinned_count: int = 500
     obs_sigma_h: float = 3.0
+    obs_latency_h: float = 2.0
     min_ess: float = 25.0
     resample_ratio: float = 0.5
     jitter_frac: float = 0.05
@@ -392,6 +393,7 @@ def assimilate_shock(
     ips: IPS,
     as_of: datetime,
     obs_mode: ObsMode = "published",
+    obs_latency_h: float | None = None,
     seed: int = 0,
     config: EnsembleConfig | None = None,
     observer_track: ObserverTrack | None = None,
@@ -403,7 +405,16 @@ def assimilate_shock(
         raise ValueError("CMEAnalysis must have non-null time21_5.")
     t_ref = _require_utc(analysis.time21_5)
 
-    obs_gate = ips.submission_time if obs_mode == "published" else ips.event_time
+    if obs_mode == "published":
+        obs_gate = ips.submission_time
+    elif obs_mode == "latency":
+        latency_h = cfg.obs_latency_h if obs_latency_h is None else obs_latency_h
+        obs_gate = ips.event_time + timedelta(hours=latency_h)
+    elif obs_mode == "idealized":
+        obs_gate = ips.event_time
+    else:
+        raise ValueError(f"Unsupported obs_mode: {obs_mode!r}")
+
     if obs_gate is None or obs_gate > cutoff:
         raise ValueError(
             f"IPS {ips.activity_id} is not usable at as_of={cutoff.isoformat()} under obs_mode={obs_mode!r}."

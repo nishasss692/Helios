@@ -17,10 +17,20 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from core.ingestion.donki import DONKI_ENDPOINTS, DonkiClient, DonkiClientError
+from core.ingestion.donki import (
+    DONKI_ENDPOINTS,
+    DonkiClient,
+    DonkiClientError,
+    _iter_date_chunks,
+    _record_dedupe_key,
+)
 from core.ingestion.loader import SNAPSHOT_FILENAME
 from core.ingestion.normalize import NormalizedDataset, normalize_payloads
 from core.ingestion.raw_store import DEFAULT_RAW_DIR, load_raw_envelopes, save_raw_response
+
+
+class RateLimitBudgetStop(RuntimeError):
+    """Raised when X-RateLimit-Remaining drops below the configured safety floor."""
 
 
 def _parse_endpoint_list(raw: str | None) -> set[str]:
@@ -58,6 +68,21 @@ def _existing_raw_for_range(
                 found = True
                 matched.extend(payload)
     return matched if found else None
+
+
+def _check_rate_limit_floor(client: DonkiClient, min_remaining: int) -> None:
+    rem_str = client.last_rate_limit_remaining
+    if rem_str is None:
+        return
+    try:
+        rem = int(rem_str)
+    except ValueError:
+        return
+    if rem < min_remaining:
+        raise RateLimitBudgetStop(
+            f"Stopping cleanly: X-RateLimit-Remaining={rem} dropped below floor ({min_remaining}). "
+            "Completed chunks are saved in data/raw/ for resume."
+        )
 
 
 def build_snapshot_from_payloads(
@@ -123,16 +148,14 @@ def build_snapshot_from_api(
     merge_endpoints: Iterable[str] = (),
     reuse_raw: bool = True,
     verbose: bool = False,
+    min_rate_limit_remaining: int = 100,
 ) -> Path:
-    """Fetch DONKI endpoints, save raw payloads immutably, and write the offline snapshot.
-
-    Reuses matching raw payloads in ``raw_dir`` when ``reuse_raw=True`` (unless explicitly
-    listed in ``merge_endpoints``).
-    """
+    """Fetch DONKI endpoints in 7-day chunks, save raw payloads immutably, and write snapshot."""
     api = client or DonkiClient(verbose=verbose)
     allowed = set(allow_missing)
     merge_set = set(merge_endpoints)
     to_fetch = list(merge_endpoints) if merge_endpoints else list(DONKI_ENDPOINTS)
+    chunks = _iter_date_chunks(start_date, end_date, chunk_days=api.chunk_days)
 
     status_overrides: dict[str, str] = {}
     by_endpoint: dict[str, list[dict[str, Any]] | None] = {}
@@ -146,25 +169,55 @@ def build_snapshot_from_api(
                 status_overrides[ep] = "ok"
                 continue
 
-        try:
-            payload = api.fetch(ep, start_date=start_date, end_date=end_date)
-        except DonkiClientError as exc:
-            if ep not in allowed:
-                raise
-            status = _failure_status(exc)
-            status_overrides[ep] = status
-            by_endpoint[ep] = None
-            print(f"WARNING: {ep} unavailable ({status}); continuing per --allow-missing", file=sys.stderr)
-            continue
+        combined: list[dict[str, Any]] = []
+        seen_keys: set[Any] = set()
+        failed_status: str | None = None
 
-        save_raw_response(
-            endpoint=ep,
-            params={"startDate": start_date, "endDate": end_date},
-            payload=payload,
-            raw_dir=raw_dir,
-        )
-        by_endpoint[ep] = payload
-        status_overrides[ep] = "ok"
+        for c_start, c_end in chunks:
+            if reuse_raw and ep not in merge_set:
+                chunk_cached = _existing_raw_for_range(raw_dir, ep, c_start, c_end)
+                if chunk_cached is not None:
+                    if verbose:
+                        print(f"[snapshot] {ep} {c_start}..{c_end}: reusing raw", file=sys.stderr)
+                    for rec in chunk_cached:
+                        k = _record_dedupe_key(ep, rec)
+                        if k not in seen_keys:
+                            seen_keys.add(k)
+                            combined.append(rec)
+                    continue
+
+            _check_rate_limit_floor(api, min_rate_limit_remaining)
+            try:
+                chunk_payload = api.fetch(ep, start_date=c_start, end_date=c_end)
+            except DonkiClientError as exc:
+                if ep not in allowed:
+                    raise
+                failed_status = _failure_status(exc)
+                print(
+                    f"WARNING: {ep} unavailable ({failed_status}); continuing per --allow-missing",
+                    file=sys.stderr,
+                )
+                break
+
+            save_raw_response(
+                endpoint=ep,
+                params={"startDate": c_start, "endDate": c_end},
+                payload=chunk_payload,
+                raw_dir=raw_dir,
+            )
+            for rec in chunk_payload:
+                k = _record_dedupe_key(ep, rec)
+                if k not in seen_keys:
+                    seen_keys.add(k)
+                    combined.append(rec)
+            _check_rate_limit_floor(api, min_rate_limit_remaining)
+
+        if failed_status is not None:
+            status_overrides[ep] = failed_status
+            by_endpoint[ep] = None
+        else:
+            status_overrides[ep] = "ok"
+            by_endpoint[ep] = combined
 
     if merge_endpoints:
         return build_snapshot_from_raw(
@@ -196,6 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Comma-separated DONKI endpoints to fetch and merge into existing --raw-dir",
     )
     parser.add_argument("--no-reuse-raw", action="store_true", help="Force API fetch even if raw exists")
+    parser.add_argument("--min-rate-limit", type=int, default=100, help="Stop if X-RateLimit-Remaining < N")
     parser.add_argument("--verbose", action="store_true", help="Print per-request timing and rate-limit logs")
     args = parser.parse_args(argv)
 
@@ -217,17 +271,23 @@ def main(argv: list[str] | None = None) -> int:
 
     client = DonkiClient(verbose=args.verbose)
     print(f"DONKI API key type: {client.key_type}")
-    out_path = build_snapshot_from_api(
-        start_date=args.start,
-        end_date=args.end,
-        out_dir=out_dir,
-        raw_dir=raw_dir,
-        client=client,
-        allow_missing=allow_missing,
-        merge_endpoints=merge_endpoints,
-        reuse_raw=not args.no_reuse_raw,
-        verbose=args.verbose,
-    )
+    try:
+        out_path = build_snapshot_from_api(
+            start_date=args.start,
+            end_date=args.end,
+            out_dir=out_dir,
+            raw_dir=raw_dir,
+            client=client,
+            allow_missing=allow_missing,
+            merge_endpoints=merge_endpoints,
+            reuse_raw=not args.no_reuse_raw,
+            verbose=args.verbose,
+            min_rate_limit_remaining=args.min_rate_limit,
+        )
+    except RateLimitBudgetStop as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
     elapsed = time.perf_counter() - t0
     print(
         f"Wrote {out_path} in {elapsed:.2f}s "

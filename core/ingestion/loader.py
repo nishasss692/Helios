@@ -13,6 +13,7 @@ are excluded so later-published information never leaks):
 """
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,10 +35,25 @@ from core.ingestion.raw_store import DEFAULT_RAW_DIR, load_raw_envelopes
 
 DEFAULT_SNAPSHOT_DIR = Path("data/snapshots")
 SNAPSHOT_FILENAME = "donki_snapshot.json"
+DEFAULT_SPLITS_PATH = Path("config/splits.json")
 
 
 class EndpointUnavailableError(RuntimeError):
     """Raised when querying an endpoint whose snapshot field is null/unavailable."""
+
+
+class SplitGuardError(RuntimeError):
+    """Raised when querying test/holdout dates without allow_non_train=True."""
+
+
+def _train_cutoff(splits_path: Path = DEFAULT_SPLITS_PATH) -> datetime | None:
+    if not splits_path.exists():
+        return None
+    splits = json.loads(splits_path.read_text(encoding="utf-8"))
+    end_str = splits.get("train", {}).get("end")
+    if not end_str:
+        return None
+    return datetime.fromisoformat(f"{end_str}T23:59:59+00:00").astimezone(timezone.utc)
 
 
 def _require_utc(as_of: datetime) -> datetime:
@@ -95,9 +111,18 @@ def load_dataset(
     offline: bool | None = None,
     lag_config: PublicationLagConfig | None = None,
     snapshot_filename: str = SNAPSHOT_FILENAME,
+    allow_non_train: bool = False,
+    splits_path: Path = DEFAULT_SPLITS_PATH,
 ) -> NormalizedDataset:
     """Load normalized DONKI records visible at or before ``as_of``."""
     cutoff = _require_utc(as_of)
+    if not allow_non_train:
+        train_end = _train_cutoff(splits_path)
+        if train_end is not None and cutoff > train_end:
+            raise SplitGuardError(
+                f"as_of={cutoff.isoformat()} is after train split end ({train_end.isoformat()}); "
+                "pass allow_non_train=True in benchmark evaluation only."
+            )
     lags = lag_config or PublicationLagConfig()
     ds = _load_unfiltered_dataset(
         snapshot_dir=snapshot_dir,
