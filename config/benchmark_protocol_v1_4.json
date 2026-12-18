@@ -1,0 +1,81 @@
+{
+  "protocol_version": "benchmark-protocol-v1.4",
+  "changes_from_v1_3": {
+    "driven_by": "2022 TRAIN robustness & ablation diagnostics",
+    "amendments": [
+      "Pre-register 3x3 robustness cross-matrix: planner_disturbance_duration_h in {12, 24, 36} x truth_duration_h in {12, 24, 36}, reporting paired HELIOS-minus-Naive utility (95% CI) and fraction of oracle gap captured.",
+      "Report paired within-HELIOS ablation differences (ablation minus full HELIOS) with 95% CIs for default_priors, no_inflation, and assimilation published/latency/idealized.",
+      "Report paired HELIOS-minus-Naive and HELIOS-minus-Oracle critical exposure (2022 and 2023) with 95% CIs and count of events where HELIOS exposure > Naive exposure.",
+      "Clarify window-choice behavior: under lateness_weight=0.0, any risk_aversion > 0 selects the lowest-risk window under the r_total ranking (degenerate knob; no trade-off frontier)."
+    ]
+  },
+  "frozen_configs": {
+    "priors_config": "config/dbm_priors_v1_1.json",
+    "priors_version": "priors-v1.1",
+    "risk_config": "config/risk_weights_v0.json",
+    "risk_version": "risk-v0",
+    "scheduler": "greedy_value_density_v1_4"
+  },
+  "grids": {
+    "rule_based_margin_h_grid": [0.0, 3.0, 6.0, 12.0, 24.0],
+    "robustness_cross_matrix": {
+      "planner_disturbance_duration_h": [12.0, 24.0, 36.0],
+      "truth_duration_h": [12.0, 24.0, 36.0]
+    }
+  },
+  "window_selection": {
+    "rule": "Lowest-risk feasible window under the hourly r_total ranking (enforcing h + 1h <= deadline).",
+    "note": "With lateness_weight=0.0 and n_hours=1 critical commands, any risk_aversion > 0 preserves the r_total ranking and selects the same lowest-risk window (not a Pareto frontier); risk_aversion=0.0 reduces to Naive."
+  },
+  "utility_definition": {
+    "on_time_utility": "Sum of job.value for scheduled jobs with 0 truth-degraded hours and window_end <= job.deadline (per-event mean with 95% bootstrap CI).",
+    "late_delivery": "Count of scheduled jobs with window_end > job.deadline (0 when candidate slots enforce h + 1h <= job.deadline).",
+    "critical_commands_exposed_h": "Total assigned hours overlapping truth-degraded or moratorium hours for CRITICAL_COMMAND jobs (per-event mean with 95% bootstrap CI)."
+  },
+  "lateness_penalty": {
+    "lateness_weight": 0.0,
+    "rationale": "Consistent with on_time_utility, which gives full job.value for any clear delivery ending <= job.deadline and 0 otherwise; earliest window breaks exact ties."
+  },
+  "operating_point": {
+    "selected_on": "2022 TRAIN only",
+    "rule_margin_h": 3.0,
+    "helios_risk_aversion": 0.25,
+    "no_test_tuning_rule": "No operating point or parameter may be chosen or adjusted on 2024 test data."
+  },
+  "splits": {
+    "config_path": "config/splits.json",
+    "train_years": [2022, 2023],
+    "dry_run_year": 2023,
+    "test_year": 2024,
+    "test_run_rule": "2024 test split may be evaluated exactly once, requiring explicit --final flag."
+  },
+  "event_set": {
+    "matching_rule": "one_to_one_earth_shocks_plus_clean_enlil_false_alarms",
+    "false_alarm_exclusion_window_days": 3.0,
+    "exclude_ambiguous_multi_cme_shocks": true,
+    "forecast_time_T_f": "earliest submission_time among usable CMEAnalysis records for the CME"
+  },
+  "truth_definition": {
+    "components": [
+      "geometry_occlusion_or_conjunction_moratorium",
+      "observed_earth_ips_shock_window_[event_time, event_time + truth_duration_h]"
+    ],
+    "default_truth_duration_h": 24.0,
+    "critical_command_exposed_h_when": "assigned window overlaps any truth-degraded or moratorium hour"
+  },
+  "bootstrap": {
+    "unit": "event",
+    "n_boot": 1000,
+    "ci_level": 0.95,
+    "seed": 0,
+    "paired_metrics": [
+      "diff_vs_naive_utility",
+      "diff_vs_oracle_utility",
+      "frac_oracle_gap_utility",
+      "diff_vs_naive_crit_exp_h",
+      "diff_vs_oracle_crit_exp_h",
+      "ablation_minus_helios_utility",
+      "ablation_minus_helios_crit_exp_h"
+    ]
+  }
+}
