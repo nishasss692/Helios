@@ -223,7 +223,8 @@ def compute_hourly_risk(
         is_hit = arrays["is_hit"].astype(bool)
         cme_lon = arrays["cme_lon_deg"]
         cme_lat = arrays["cme_lat_deg"]
-        half_angle = arrays["half_angle_deg"]
+        default_ha = float(ens_in.analysis.half_angle) if ens_in.analysis and ens_in.analysis.half_angle else 30.0
+        half_angle = arrays["half_angle_deg"] if "half_angle_deg" in arrays else np.full(len(v0), default_ha)
 
         t_ref = (
             _require_utc(ens_in.analysis.time21_5)
@@ -289,12 +290,21 @@ def compute_hourly_risk(
                 lat_pts = np.arcsin(np.clip(pts[:, 2] / np.maximum(np.linalg.norm(pts, axis=1), 1e-12), -1.0, 1.0))
 
                 r_front_km = position_km(dt_h * 3600.0, v0, w, gamma, r0=ens_in.r0_km)
+                r_back_km = (
+                    position_km((dt_h - dur_h) * 3600.0, v0, w, gamma, r0=ens_in.r0_km)
+                    if dt_h > dur_h
+                    else np.full_like(r_front_km, ens_in.r0_km)
+                )
                 cos_psi = (
                     np.sin(b_cme) * np.sin(lat_pts)[None, :]
                     + np.cos(b_cme) * np.cos(lat_pts)[None, :] * np.cos(l_cme - lon_pts[None, :])
                 )
                 psi_deg = np.degrees(np.arccos(np.clip(cos_psi, -1.0, 1.0)))
-                inside = (r_pt_km[None, :] <= r_front_km[:, None]) & (psi_deg <= ha)
+                inside = (
+                    (r_back_km[:, None] <= r_pt_km[None, :])
+                    & (r_pt_km[None, :] <= r_front_km[:, None])
+                    & (psi_deg <= ha)
+                )
                 cme_los[h_idx] = float(np.mean(np.any(inside, axis=1)))
 
         p_los_cme = 1.0 - (1.0 - p_los_cme) * (1.0 - cme_los)

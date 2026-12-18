@@ -87,6 +87,45 @@ def test_risk_p_geom_and_hit_floor():
     assert any(pg > 0.0 for pg in risk.p_ground)
 
 
+def test_p_los_cme_decays_after_trailing_edge_passes():
+    # Probe at 1.5 AU opposite Earth (sep=0 deg); fast CME passes the Earth-probe LOS
+    g = GeometrySeries(
+        mission_id="mars-demo",
+        timestamps=[T0 + timedelta(hours=h) for h in (0, 24, 240)],
+        positions_au={
+            "earth": [(1.0, 0.0, 0.0)] * 3,
+            "mars": [(-1.5, 0.0, 0.0)] * 3,
+        },
+        sep_angle_deg=[1.0, 1.0, 1.0],
+        light_time_s=[1200.0] * 3,
+        occluded=[False] * 3,
+        station_visible={"dss-a": [True] * 3},
+    )
+    summary = EnsembleSummary(
+        ensemble_id="e-los", cme_id="c-los", target="mars", as_of=T0, n=20, seed=0, hit_prob=1.0
+    )
+    arrays = {
+        "v0": np.full(20, 1500.0),
+        "w": np.full(20, 500.0),
+        "gamma": np.full(20, 0.2e-7),
+        "arrival_hours": np.full(20, 40.0),
+        "arrival_speed_kms": np.full(20, 1000.0),
+        "is_hit": np.ones(20, dtype=bool),
+        "cme_lon_deg": np.full(20, 180.0),
+        "cme_lat_deg": np.zeros(20),
+        "half_angle_deg": np.full(20, 45.0),
+    }
+    analysis = CMEAnalysis(
+        associated_cme_id="c-los",
+        submission_time=T0,
+        as_of_basis="submission_time",
+        time21_5=T0,
+    )
+    risk, _ = compute_hourly_risk(g, T0, ensembles=[EnsembleRiskInput(summary, arrays, analysis)], config=RiskConfig())
+    assert risk.p_los_cme[24] > 0.5
+    assert risk.p_los_cme[240] == 0.0
+
+
 def test_scheduler_moratorium_avoidance_capacity_infeasible_and_determinism():
     g = _synth_geometry(hours=10, mor=True)
     hours = [T0 + timedelta(hours=i) for i in range(10)]
