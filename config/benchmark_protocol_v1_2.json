@@ -1,0 +1,90 @@
+{
+  "protocol_version": "benchmark-protocol-v1.2",
+  "changes_from_v1_1": {
+    "driven_by": "2022 TRAIN label audit and frontier design",
+    "amendments": [
+      "Define clean false alarms as CMEs with an ENLIL Earth estimate at T_f and NO Earth IPS (linked or not, ambiguous or not) within +/-3 days of predicted arrival; mark the rest uncertain and exclude them from headline metrics.",
+      "Report metrics on both (i) hits only and (ii) hits + clean false alarms.",
+      "Add Oracle planner (sees truth mask) and report Oracle - Naive stake gap in on_time_utility and critical_commands_exposed_h.",
+      "Scheduler v1.2: non-critical jobs maximize value*(1-loss_prob) - lateness_penalty with no hard loss cap; critical commands keep hard max_loss_prob cap and fall back to lowest-risk feasible window flagged high_risk_fallback when a window exists before deadline; single risk_aversion multiplier on hourly risk R."
+    ]
+  },
+  "frozen_configs": {
+    "priors_config": "config/dbm_priors_v1_1.json",
+    "priors_version": "priors-v1.1",
+    "risk_config": "config/risk_weights_v0.json",
+    "risk_version": "risk-v0",
+    "scheduler": "greedy_value_density_v1_2"
+  },
+  "grids": {
+    "rule_based_margin_h_grid": [0.0, 3.0, 6.0, 12.0, 24.0],
+    "helios_risk_aversion_grid": [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0]
+  },
+  "utility_definition": {
+    "on_time_utility": "Sum of job.value for scheduled jobs with 0 truth-degraded hours and window_end <= job.deadline (reported as per-event mean with 95% bootstrap CI).",
+    "critical_commands_exposed_h": "Total assigned hours overlapping truth-degraded or moratorium hours for CRITICAL_COMMAND jobs (reported as per-event mean with 95% bootstrap CI)."
+  },
+  "lateness_penalty": {
+    "applies_to": "non_critical_jobs (SCIENCE_DOWNLINK, ROUTINE_TELEMETRY)",
+    "formula": "lateness_weight * job.value * (delay_h / span_h)",
+    "lateness_weight": 0.05,
+    "delay_h": "max(0, window_start - max(job.earliest_start, as_of)) in hours",
+    "span_h": "max(job.deadline - max(job.earliest_start, as_of), 1h) in hours"
+  },
+  "frontier_reporting_rule": "Frontiers are reported whole across the full pre-registered grids on 2022 TRAIN; no operating point is chosen on test data (2024).",
+  "dry_run_operating_point": {
+    "selected_on": "2022 TRAIN only",
+    "rule_margin_h": 3.0,
+    "helios_risk_aversion": 0.25
+  },
+  "splits": {
+    "config_path": "config/splits.json",
+    "train_years": [2022, 2023],
+    "dry_run_year": 2023,
+    "test_year": 2024,
+    "test_run_rule": "2024 test split may be evaluated exactly once, requiring explicit --final flag."
+  },
+  "event_set": {
+    "matching_rule": "one_to_one_earth_shocks_plus_clean_enlil_false_alarms",
+    "false_alarm_exclusion_window_days": 3.0,
+    "exclude_ambiguous_multi_cme_shocks": true,
+    "forecast_time_T_f": "earliest submission_time among usable CMEAnalysis records for the CME"
+  },
+  "truth_definition": {
+    "components": [
+      "geometry_occlusion_or_conjunction_moratorium",
+      "observed_earth_ips_shock_window_[event_time, event_time + truth_duration_h]"
+    ],
+    "truth_duration_h": 24.0,
+    "critical_command_exposed_when": "assigned window overlaps any truth-degraded or moratorium hour"
+  },
+  "planners": {
+    "oracle": "Sees exact truth_mask (r_total=1.0 on truth-degraded hours, 0.0 otherwise)",
+    "naive": "Geometry-only (p_geom + conjunction moratoria; ignores CME risk)",
+    "rule_based": "Avoids [ENLIL_est - margin_h, ENLIL_est + margin_h + duration_h], falling back to Naive when no ENLIL estimate exists at T_f",
+    "helios": "Full RiskSeries (p_geom, p_los_cme, p_local, p_ground) scaled by risk_aversion + v1.2 greedy scheduler"
+  },
+  "ablations": [
+    "default_priors",
+    "no_spread_inflation",
+    "no_hit_floor",
+    "assimilation_off",
+    "assimilation_published",
+    "assimilation_latency",
+    "assimilation_idealized"
+  ],
+  "metrics": [
+    "on_time_utility",
+    "delivered_value",
+    "late_delivery",
+    "critical_commands_exposed_h",
+    "idle_hours_wasted",
+    "jobs_missed_deadline"
+  ],
+  "bootstrap": {
+    "unit": "event",
+    "n_boot": 1000,
+    "ci_level": 0.95,
+    "seed": 0
+  }
+}
