@@ -40,3 +40,15 @@ cd frontend && npm install && npm run dev   # UI on :5173, proxies /api -> :8000
 Real data. Build it with `make snapshot` (Person A). Nothing in `data/snapshots/` should ever be hand-invented.
 
 Product spec: keep the PRD in `docs/` (export the PRD doc as PDF to `docs/HELIOS_PRD.pdf`).
+
+## Results (Protocol v1.4 — TRAIN 2022–2023; 2024 pending single `--final` run)
+
+### Claims supported on 2022–2023 TRAIN (synthetic queues)
+- Under `benchmark-protocol-v1.4`, HELIOS improves `on_time_utility` over both Naive (`+37.43 [+3.0, +70.7]` in 2022; `+33.96 [+9.9, +57.4]` in 2023) and Rule-based (`m=3h`), capturing `51.1%` (2022) and `59.2%` (2023) of the Oracle–Naive gap on `hits + clean false alarms`.
+- Replanning after STEREO-A shock assimilation (`latency` / `idealized` modes) yields additional paired `on_time_utility` gains over static HELIOS on 2023.
+
+### Known limitations & non-claims
+- **Shared disturbance duration:** Planner and truth mask both use `disturbance_duration_h = 24h` by default; cross-matrix sensitivity `{12, 24, 36}h` is reported explicitly.
+- **In-sample priors:** `priors-v1.1` (`config/dbm_priors_v1_1.json`) was fit/inflated on 2022–2023 TRAIN; 2024 is the only out-of-sample test year.
+- **No demonstrated critical-command safety gain:** Paired `HELIOS - Naive` critical-command exposure is statistically indistinguishable from zero (`+0.029h` in 2022, `0.000h` in 2023).
+- **Synthetic job queues & model-based truth:** Job queues are synthetic arrival-straddling schedules (`core/benchmarks/jobs_generator.py`) and truth is a 24h post-IPS degradation mask (`core/benchmarks/truth.py`), not spacecraft telemetry.
