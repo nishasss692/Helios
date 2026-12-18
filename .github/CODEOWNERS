@@ -1,0 +1,9 @@
+# Replace with your real GitHub handles. Contracts need BOTH reviewers.
+/core/contracts/            @PERSON_A_GITHUB @PERSON_B_GITHUB
+/data/snapshots/            @PERSON_A_GITHUB @PERSON_B_GITHUB
+/core/                      @PERSON_A_GITHUB
+/tests/physics/             @PERSON_A_GITHUB
+/server/                    @PERSON_B_GITHUB
+/frontend/                  @PERSON_B_GITHUB
+/tests/agents_e2e/          @PERSON_B_GITHUB
+/tests/api/                 @PERSON_B_GITHUB
