@@ -1,0 +1,68 @@
+{
+  "protocol_version": "benchmark-protocol-v1.1",
+  "changes_from_v1": {
+    "driven_by": "2022-2023 dry-run diagnostics",
+    "amendments": [
+      "Freeze jobs already started before obs_as_of (window_start < obs_as_of) when replanning after shock assimilation.",
+      "Generate discriminating job queues straddling the predicted/truth arrival window with a share of tight-deadline jobs (same generator for all planners).",
+      "Include clean false-alarm events (ENLIL Earth estimate at T_f with no observed Earth shock) in the benchmark event set.",
+      "Add on_time_utility (value only if delivered on time and outside truth-degraded hours) and late_delivery count.",
+      "Explicitly mark Rule-based fallback to Naive when no ENLIL estimate exists at T_f."
+    ]
+  },
+  "frozen_configs": {
+    "priors_config": "config/dbm_priors_v1_1.json",
+    "priors_version": "priors-v1.1",
+    "risk_config": "config/risk_weights_v0.json",
+    "risk_version": "risk-v0",
+    "scheduler": "greedy_value_density"
+  },
+  "splits": {
+    "config_path": "config/splits.json",
+    "train_years": [2022, 2023],
+    "dry_run_year": 2023,
+    "test_year": 2024,
+    "test_run_rule": "2024 test split may be evaluated exactly once, requiring explicit --final flag."
+  },
+  "event_set": {
+    "matching_rule": "one_to_one_earth_shocks_plus_clean_enlil_false_alarms",
+    "exclude_ambiguous_multi_cme_shocks": true,
+    "forecast_time_T_f": "earliest submission_time among usable CMEAnalysis records for the CME"
+  },
+  "truth_definition": {
+    "components": [
+      "geometry_occlusion_or_conjunction_moratorium",
+      "observed_earth_ips_shock_window_[event_time, event_time + truth_duration_h]"
+    ],
+    "truth_duration_h": 24.0,
+    "critical_command_exposed_when": "assigned window overlaps any truth-degraded or moratorium hour"
+  },
+  "planners": {
+    "naive": "Geometry-only (p_geom + conjunction moratoria; ignores CME risk)",
+    "rule_based": "Avoids [ENLIL_est - margin_h, ENLIL_est + margin_h + duration_h], falling back to Naive when no ENLIL estimate exists at T_f; margin_h selected on 2022 TRAIN only",
+    "helios": "Full RiskSeries (p_geom, p_los_cme, p_local, p_ground) + greedy scheduler"
+  },
+  "ablations": [
+    "default_priors",
+    "no_spread_inflation",
+    "no_hit_floor",
+    "assimilation_off",
+    "assimilation_published",
+    "assimilation_latency",
+    "assimilation_idealized"
+  ],
+  "metrics": [
+    "on_time_utility",
+    "delivered_value",
+    "late_delivery",
+    "critical_commands_exposed_h",
+    "idle_hours_wasted",
+    "jobs_missed_deadline"
+  ],
+  "bootstrap": {
+    "unit": "event",
+    "n_boot": 1000,
+    "ci_level": 0.95,
+    "seed": 0
+  }
+}
