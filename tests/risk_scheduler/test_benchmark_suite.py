@@ -73,6 +73,12 @@ def test_truth_mask_planners_metrics_and_bootstrap():
 
     s_oracle = score_plan(run_oracle_planner(q, g, rcfg, truth, seed=1), q, truth, g.timestamps)
     s_naive = score_plan(p_naive, q, truth, g.timestamps)
+    p_hel_zero, _ = run_helios_planner(
+        q, g, rcfg, [EnsembleRiskInput(summary, arrays, analysis)], seed=1, risk_aversion=0.0
+    )
+    s_hel_zero = score_plan(p_hel_zero, q, truth, g.timestamps)
+    assert s_hel_zero.on_time_utility == s_naive.on_time_utility
+    assert s_hel_zero.critical_commands_exposed_h == s_naive.critical_commands_exposed_h
     s_rule = score_plan(p_rule, q, truth, g.timestamps)
     s_hel = score_plan(p_hel, q, truth, g.timestamps)
     assert s_oracle.critical_commands_exposed_h == 0

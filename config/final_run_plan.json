@@ -1,0 +1,25 @@
+{
+  "protocol_version": "benchmark-protocol-v1.3",
+  "protocol_config": "config/benchmark_protocol_v1_3.json",
+  "target_year": 2024,
+  "snapshot_dir": "data/snapshots/full",
+  "command": "python -m core.benchmarks.run_benchmark --year 2024 --snapshot-dir data/snapshots/full --final --risk-aversion 0.25 --rule-margin-h 3.0 --seed 0",
+  "flags": {
+    "year": 2024,
+    "snapshot_dir": "data/snapshots/full",
+    "final": true,
+    "risk_aversion": 0.25,
+    "rule_margin_h": 3.0,
+    "seed": 0
+  },
+  "frozen_artifacts": {
+    "priors_config": "config/dbm_priors_v1_1.json",
+    "risk_config": "config/risk_weights_v0.json",
+    "splits_config": "config/splits.json"
+  },
+  "rules": [
+    "Run exactly once on 2024 after all TRAIN (2022-2023) work is frozen.",
+    "Do not tune any parameter, grid, or operating point after inspecting 2024 output.",
+    "Report both (i) hits only and (ii) hits + clean false alarms, label audit counts, Oracle-Naive gap, and paired bootstrap CIs."
+  ]
+}

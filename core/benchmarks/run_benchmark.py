@@ -17,7 +17,13 @@ from core.benchmarks.calibration import (
     load_priors_config,
 )
 from core.benchmarks.jobs_generator import generate_synthetic_queue
-from core.benchmarks.metrics import PlanScore, aggregate_plan_scores, score_plan
+from core.benchmarks.metrics import (
+    PairedComparison,
+    PlanScore,
+    aggregate_plan_scores,
+    paired_bootstrap_comparison,
+    score_plan,
+)
 from core.benchmarks.planners import (
     replan_after_observation,
     run_helios_planner,
@@ -256,7 +262,7 @@ def select_rule_margin_2022(
     return best_m, grid_rows
 
 
-def run_benchmark(
+def run_benchmark_detailed(
     year: int = 2023,
     snapshot_dir: Path = Path("data/snapshots/full"),
     final: bool = False,
@@ -265,9 +271,9 @@ def run_benchmark(
     n_members: int = 1000,
     include_false_alarms: bool = True,
     risk_aversion: float = 1.0,
-    lateness_weight: float = 0.05,
-) -> dict[str, dict[str, tuple[float, float, float]]]:
-    """Run Oracle, Naive, Rule-based, HELIOS, and ablations for ``year`` (per-event means + 95% CIs)."""
+    lateness_weight: float = 0.0,
+) -> tuple[dict[str, dict[str, tuple[float, float, float]]], dict[str, PairedComparison]]:
+    """Run Oracle, Naive, Rule-based, HELIOS, and ablations; return per-event summaries and paired CIs."""
     v11_cfg, k_infl = load_priors_config(Path("config/dbm_priors_v1_1.json"))
     track = ObserverTrack.from_horizons_json(Path("tests/physics/fixtures/stereoa_2022_2024.json"), name="STEREO A")
     tmp_dir = Path(tempfile.mkdtemp())
@@ -394,7 +400,38 @@ def run_benchmark(
                         pass
             results[mode_key].append(score_plan(p_m, q, truth, g.timestamps))
 
-    return {name: aggregate_plan_scores(sc, seed=seed) for name, sc in results.items()}
+    summary = {name: aggregate_plan_scores(sc, seed=seed) for name, sc in results.items()}
+    paired = {
+        name: paired_bootstrap_comparison(sc, results["naive"], results["oracle"], seed=seed)
+        for name, sc in results.items()
+    }
+    return summary, paired
+
+
+def run_benchmark(
+    year: int = 2023,
+    snapshot_dir: Path = Path("data/snapshots/full"),
+    final: bool = False,
+    rule_margin_h: float = 6.0,
+    seed: int = 0,
+    n_members: int = 1000,
+    include_false_alarms: bool = True,
+    risk_aversion: float = 1.0,
+    lateness_weight: float = 0.0,
+) -> dict[str, dict[str, tuple[float, float, float]]]:
+    """Run Oracle, Naive, Rule-based, HELIOS, and ablations for ``year`` (per-event means + 95% CIs)."""
+    summary, _ = run_benchmark_detailed(
+        year=year,
+        snapshot_dir=snapshot_dir,
+        final=final,
+        rule_margin_h=rule_margin_h,
+        seed=seed,
+        n_members=n_members,
+        include_false_alarms=include_false_alarms,
+        risk_aversion=risk_aversion,
+        lateness_weight=lateness_weight,
+    )
+    return summary
 
 
 @dataclass(frozen=True)
@@ -411,10 +448,10 @@ def compute_frontier(
     final: bool = False,
     include_false_alarms: bool = True,
     margin_grid: tuple[float, ...] = (0.0, 3.0, 6.0, 12.0, 24.0),
-    risk_aversion_grid: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0),
+    risk_aversion_grid: tuple[float, ...] = (0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0),
     seed: int = 0,
     n_members: int = 1000,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> list[FrontierPoint]:
     """Compute critical exposure vs on_time_utility frontier for Naive, Rule-based, and HELIOS."""
     v11_cfg, k_infl = load_priors_config(Path("config/dbm_priors_v1_1.json"))
@@ -485,7 +522,11 @@ def print_label_audit(audit: LabelAudit) -> None:
         print(f"    uncertain: {u.cme_id} | enlil_arr={u.enlil_arrival_time.isoformat()} | nearby_ips={list(u.nearby_earth_ips_ids)}")
 
 
-def _print_summary(title: str, summary: dict[str, dict[str, tuple[float, float, float]]]) -> None:
+def _print_summary(
+    title: str,
+    summary: dict[str, dict[str, tuple[float, float, float]]],
+    paired: dict[str, PairedComparison] | None = None,
+) -> None:
     print(f"\n=== {title} (per-event means [95% bootstrap CI]) ===")
     for planner, metrics in summary.items():
         ut = metrics["on_time_utility"]
@@ -503,6 +544,20 @@ def _print_summary(title: str, summary: dict[str, dict[str, tuple[float, float, 
         gap_u = summary["oracle"]["on_time_utility"][0] - summary["naive"]["on_time_utility"][0]
         gap_c = summary["oracle"]["critical_commands_exposed_h"][0] - summary["naive"]["critical_commands_exposed_h"][0]
         print(f"  Stake gap (oracle - naive): on_time_utility={gap_u:+.2f}, critical_commands_exposed_h={gap_c:+.2f}h")
+    if paired is not None:
+        print(f"\n--- Paired Comparisons ({title}) ---")
+        for planner, pc in paired.items():
+            dn = pc.diff_vs_naive_utility
+            do = pc.diff_vs_oracle_utility
+            dcn = pc.diff_vs_naive_crit_exp_h
+            dco = pc.diff_vs_oracle_crit_exp_h
+            fg = pc.frac_oracle_gap_utility
+            print(
+                f"{planner:26s} | d_naive={dn[0]:+6.2f} [{dn[1]:+.1f},{dn[2]:+.1f}] | "
+                f"d_oracle={do[0]:+6.2f} [{do[1]:+.1f},{do[2]:+.1f}] | "
+                f"frac_gap={fg[0]:+5.2%} [{fg[1]:+.2%},{fg[2]:+.2%}] | "
+                f"dc_naive={dcn[0]:+.3f}h | dc_oracle={dco[0]:+.3f}h"
+            )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -536,12 +591,12 @@ def main(argv: list[str] | None = None) -> int:
 
     label = "FINAL 2024" if args.year == 2024 else f"DRY-RUN {args.year}"
     for subset_label, inc_fa in [("HITS ONLY", False), ("HITS + CLEAN FALSE ALARMS", True)]:
-        summary = run_benchmark(
+        summary, paired = run_benchmark_detailed(
             year=args.year, snapshot_dir=snap_dir, final=args.final,
             rule_margin_h=margin_h, seed=args.seed, include_false_alarms=inc_fa,
             risk_aversion=args.risk_aversion,
         )
-        _print_summary(f"{label} [{subset_label}] (risk_aversion={args.risk_aversion})", summary)
+        _print_summary(f"{label} [{subset_label}] (risk_aversion={args.risk_aversion})", summary, paired=paired)
     return 0
 
 

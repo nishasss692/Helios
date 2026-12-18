@@ -12,7 +12,7 @@ def run_naive_planner(
     geometry: GeometrySeries,
     risk_cfg: RiskConfig,
     seed: int = 0,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> SchedulePlan:
     """Geometry-only baseline: ignores all CME ensembles."""
     risk, _ = compute_hourly_risk(geometry, queue.as_of, ensembles=(), config=risk_cfg)
@@ -32,7 +32,7 @@ def run_oracle_planner(
     risk_cfg: RiskConfig,
     truth_mask: list[bool],
     seed: int = 0,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> SchedulePlan:
     """Oracle planner: sees exact ground-truth hourly degradation mask."""
     base_risk, _ = compute_hourly_risk(geometry, queue.as_of, ensembles=(), config=risk_cfg)
@@ -66,7 +66,7 @@ def run_rule_based_planner(
     margin_h: float = 6.0,
     duration_h: float = 24.0,
     seed: int = 0,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> SchedulePlan:
     """Rule-based baseline: blocks [ENLIL_est - margin_h, ENLIL_est + margin_h + duration_h].
 
@@ -119,7 +119,7 @@ def run_helios_planner(
     ensembles: list[EnsembleRiskInput],
     seed: int = 0,
     risk_aversion: float = 1.0,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> tuple[SchedulePlan, RiskSeries]:
     """Full HELIOS risk-aware planner."""
     risk, _ = compute_hourly_risk(geometry, queue.as_of, ensembles=ensembles, config=risk_cfg)
@@ -144,7 +144,7 @@ def replan_after_observation(
     ensembles: list[EnsembleRiskInput],
     seed: int = 0,
     risk_aversion: float = 1.0,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> SchedulePlan:
     """Freeze jobs already started before ``obs_as_of`` and replan only remaining jobs."""
     frozen = [

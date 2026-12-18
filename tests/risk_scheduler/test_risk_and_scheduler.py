@@ -241,3 +241,22 @@ def test_scheduler_v12_noncritical_no_cap_risk_aversion_and_critical_fallback():
     assert by_id_zero["cmd-hr"].window_start == T0
     assert "high_risk_fallback" not in by_id_zero["cmd-hr"].constraints_applied
 
+    # Non-integer-hour deadline: scheduler must never schedule a slot ending past job.deadline
+    q_frac = JobQueueConstraints(
+        mission_id="earth-demo",
+        as_of=T0,
+        jobs=[
+            Job(
+                id="frac-dl",
+                type=JobType.ROUTINE_TELEMETRY,
+                size_mb=50.0,
+                value=30.0,
+                earliest_start=T0,
+                deadline=T0 + timedelta(hours=2, minutes=13),
+                max_loss_prob=0.30,
+            )
+        ],
+    )
+    plan_frac = schedule_jobs(q_frac, risk, g, seed=0, risk_aversion=1.0)
+    assert plan_frac.assignments[0].window_end <= q_frac.jobs[0].deadline
+

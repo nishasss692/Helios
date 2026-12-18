@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+import numpy as np
+
 from core.benchmarks.calibration import bootstrap_ci
 from core.contracts import Action, JobQueueConstraints, JobType, SchedulePlan
 
@@ -85,3 +87,63 @@ def aggregate_plan_scores(scores: list[PlanScore], seed: int = 0) -> dict[str, t
         "idle_hours_wasted": bootstrap_ci([float(s.idle_hours_wasted) for s in scores], seed=seed + 5),
         "jobs_missed_deadline": bootstrap_ci([float(s.jobs_missed_deadline) for s in scores], seed=seed + 6),
     }
+
+
+@dataclass(frozen=True)
+class PairedComparison:
+    diff_vs_naive_utility: tuple[float, float, float]
+    diff_vs_naive_crit_exp_h: tuple[float, float, float]
+    diff_vs_oracle_utility: tuple[float, float, float]
+    diff_vs_oracle_crit_exp_h: tuple[float, float, float]
+    frac_oracle_gap_utility: tuple[float, float, float]
+
+
+def paired_bootstrap_comparison(
+    scores: list[PlanScore],
+    naive_scores: list[PlanScore],
+    oracle_scores: list[PlanScore],
+    seed: int = 0,
+    n_boot: int = 1000,
+) -> PairedComparison:
+    """Compute paired per-event differences vs Naive and Oracle and fraction of Oracle gap captured."""
+    n = len(scores)
+    if n == 0 or len(naive_scores) != n or len(oracle_scores) != n:
+        raise ValueError("scores, naive_scores, and oracle_scores must have equal non-zero length.")
+
+    u = np.array([s.on_time_utility for s in scores], dtype=float)
+    u_n = np.array([s.on_time_utility for s in naive_scores], dtype=float)
+    u_o = np.array([s.on_time_utility for s in oracle_scores], dtype=float)
+    c = np.array([float(s.critical_commands_exposed_h) for s in scores], dtype=float)
+    c_n = np.array([float(s.critical_commands_exposed_h) for s in naive_scores], dtype=float)
+    c_o = np.array([float(s.critical_commands_exposed_h) for s in oracle_scores], dtype=float)
+
+    du_n = u - u_n
+    dc_n = c - c_n
+    du_o = u - u_o
+    dc_o = c - c_o
+    gap_u = u_o - u_n
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(n_boot, n))
+
+    def _ci(arr: np.ndarray) -> tuple[float, float, float]:
+        est = float(np.mean(arr))
+        boots = np.mean(arr[idx], axis=1)
+        lo, hi = np.quantile(boots, [0.025, 0.975])
+        return est, float(lo), float(hi)
+
+    num_pt = float(np.mean(du_n))
+    den_pt = float(np.mean(gap_u))
+    frac_pt = num_pt / den_pt if abs(den_pt) > 1e-9 else 0.0
+    num_b = np.mean(du_n[idx], axis=1)
+    den_b = np.mean(gap_u[idx], axis=1)
+    frac_b = np.divide(num_b, den_b, out=np.zeros_like(num_b), where=np.abs(den_b) > 1e-9)
+    f_lo, f_hi = np.quantile(frac_b, [0.025, 0.975])
+
+    return PairedComparison(
+        diff_vs_naive_utility=_ci(du_n),
+        diff_vs_naive_crit_exp_h=_ci(dc_n),
+        diff_vs_oracle_utility=_ci(du_o),
+        diff_vs_oracle_crit_exp_h=_ci(dc_o),
+        frac_oracle_gap_utility=(frac_pt, float(f_lo), float(f_hi)),
+    )

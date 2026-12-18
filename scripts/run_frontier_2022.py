@@ -17,8 +17,8 @@ from core.benchmarks.run_benchmark import (
 )
 
 MARGIN_GRID = (0.0, 3.0, 6.0, 12.0, 24.0)
-RISK_AVERSION_GRID = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0)
-LATENESS_WEIGHT = 0.05
+RISK_AVERSION_GRID = (0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0)
+LATENESS_WEIGHT = 0.0
 
 
 def main() -> int:

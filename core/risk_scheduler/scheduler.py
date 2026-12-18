@@ -84,7 +84,7 @@ def schedule_jobs(
     relay_available: bool = False,
     plan_id: str | None = None,
     risk_aversion: float = 1.0,
-    lateness_weight: float = 0.05,
+    lateness_weight: float = 0.0,
 ) -> SchedulePlan:
     """Greedily schedule jobs by value density with full constraint & rationale logging.
 
@@ -152,8 +152,12 @@ def schedule_jobs(
         win_start_bound = max(_require_utc(job.earliest_start), as_of)
         win_end_bound = _require_utc(job.deadline)
 
-        # Collect candidate hour indices in [earliest_start, deadline)
-        in_window = [i for i, h in enumerate(hours) if win_start_bound <= h < win_end_bound]
+        # Collect candidate hour indices where [h, h+1h) fits inside [earliest_start, deadline)
+        in_window = [
+            i
+            for i, h in enumerate(hours)
+            if win_start_bound <= h and h + timedelta(hours=1) <= win_end_bound
+        ]
         if not in_window:
             if hours and win_end_bound > hours[-1]:
                 assignments.append(
