@@ -13,5 +13,6 @@ data/raw/
 data/cache/
 data/ephemeris/
 data/snapshots/full/
+data/snapshots/train/
 *.sqlite
 *.db
