@@ -22,6 +22,8 @@ Anything here is an **assumption, not a learned result**. Show these in the UI a
 | Mars Nov 2023 conjunction dates | 2023-11-11 to 2023-11-25 (moratorium) | `tests/physics` | Verified vs NASA JPL announcement: https://www.jpl.nasa.gov/news/nasas-mars-fleet-will-still-conduct-science-while-lying-low/ |
 | DONKI fallback publication lags | CME 25.43h, CMEAnalysis 19.03h, IPS 301.23h, GST 59.84h, SEP 51.00h, FLR 1.00h | `core/ingestion/config.py` | Conservative heuristics from 2022–2023 TRAIN p90 lags (`FLR` 404 so kept at 1h); never fired on 2022–2024 data since `submissionTime` was 100% present |
 | Station sites | 3 deep-space sites ~120 deg apart | geometry config | Configurable |
+| Scheduler v1.2 (`benchmark-protocol-v1.2`) | `lateness_weight=0.05`, `risk_aversion` grid `[0.25..5.0]` (2022 dry-run point `0.25`), `high_risk_fallback` for critical commands | `core/risk_scheduler/scheduler.py`, `config/benchmark_protocol_v1_2.json` | Non-critical jobs maximize `value*(1-loss) - lateness_weight*value*(delay_h/span_h)` with no hard loss cap; critical commands keep `max_loss_prob` cap and fall back to lowest-risk window before deadline rather than leaving jobs unscheduled; `risk_aversion` scales `r_total` |
+| Clean false alarms (`benchmark-protocol-v1.2`) | `false_alarm_exclusion_window_days=3.0` | `core/benchmarks/run_benchmark.py` | ENLIL Earth estimates with NO Earth IPS (linked or not, ambiguous or not) within `+-3 days` of predicted arrival; rest marked uncertain and excluded from headline metrics |
 
 Honesty rules: missions and job queues are synthetic; no claim that k_i are fitted; report sample sizes; report results where HELIOS loses.
 

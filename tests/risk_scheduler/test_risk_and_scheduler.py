@@ -187,3 +187,57 @@ def test_scheduler_moratorium_avoidance_capacity_infeasible_and_determinism():
     assert by_id["sci-1"].window_start >= T0 + timedelta(hours=4)
     assert [inf.job_id for inf in p1.infeasible] == ["cmd-bad"]
     assert "moratorium" in p1.infeasible[0].reason.lower()
+
+
+def test_scheduler_v12_noncritical_no_cap_risk_aversion_and_critical_fallback():
+    g = _synth_geometry(hours=8, mor=False)
+    hours = [T0 + timedelta(hours=i) for i in range(8)]
+    # All hours have r=0.4: 1h loss=0.4 > critical max_loss_prob=0.05 and > sci max_loss_prob=0.15
+    risk = RiskSeries(
+        mission_id="earth-demo",
+        as_of=T0,
+        config_version="risk-v0",
+        hours=hours,
+        r_total=[0.4, 0.4, 0.1, 0.1, 0.4, 0.4, 0.4, 0.4],
+        p_geom=[0.0] * 8,
+        p_los_cme=[0.0] * 8,
+        p_local=[0.0] * 8,
+        p_ground=[0.0] * 8,
+    )
+    jobs = [
+        # Critical command: even at lowest-risk hour (r=0.1 > 0.05), window exists so must schedule as high_risk_fallback
+        Job(
+            id="cmd-hr",
+            type=JobType.CRITICAL_COMMAND,
+            size_mb=50.0,
+            value=100.0,
+            earliest_start=T0,
+            deadline=T0 + timedelta(hours=4),
+            max_loss_prob=0.05,
+        ),
+        # Non-critical: r=0.4 > max_loss_prob=0.15 everywhere in [4, 6), but no hard cap so must still schedule
+        Job(
+            id="sci-nocap",
+            type=JobType.SCIENCE_DOWNLINK,
+            size_mb=50.0,
+            value=80.0,
+            earliest_start=T0 + timedelta(hours=4),
+            deadline=T0 + timedelta(hours=6),
+            max_loss_prob=0.15,
+        ),
+    ]
+    queue = JobQueueConstraints(mission_id="earth-demo", as_of=T0, jobs=jobs)
+    plan = schedule_jobs(queue, risk, g, seed=0, risk_aversion=1.0, lateness_weight=0.05)
+    assert plan.infeasible == []
+    by_id = {a.job_id: a for a in plan.assignments}
+    assert "high_risk_fallback" in by_id["cmd-hr"].constraints_applied
+    assert by_id["cmd-hr"].window_start == T0 + timedelta(hours=2)
+    assert "utility_lateness" in by_id["sci-nocap"].constraints_applied
+    assert by_id["sci-nocap"].window_start == T0 + timedelta(hours=4)
+
+    # risk_aversion=0.0 ignores risk -> picks earliest hour T0 for cmd-hr (within cap=0 <= 0.05)
+    plan_zero = schedule_jobs(queue, risk, g, seed=0, risk_aversion=0.0, lateness_weight=0.05)
+    by_id_zero = {a.job_id: a for a in plan_zero.assignments}
+    assert by_id_zero["cmd-hr"].window_start == T0
+    assert "high_risk_fallback" not in by_id_zero["cmd-hr"].constraints_applied
+

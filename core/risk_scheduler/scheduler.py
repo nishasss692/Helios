@@ -83,11 +83,20 @@ def schedule_jobs(
     bandwidth_mb_per_h: float = 50.0,
     relay_available: bool = False,
     plan_id: str | None = None,
+    risk_aversion: float = 1.0,
+    lateness_weight: float = 0.05,
 ) -> SchedulePlan:
-    """Greedily schedule jobs by value density with full constraint & rationale logging."""
+    """Greedily schedule jobs by value density with full constraint & rationale logging.
+
+    - Non-critical jobs maximize ``value * (1 - loss_prob) - lateness_penalty`` with no hard loss cap.
+    - Critical commands enforce ``max_loss_prob`` first, and if no window meets the cap but a feasible
+      window exists before the deadline, schedule the lowest-risk window flagged ``high_risk_fallback``.
+    - ``risk_aversion`` scales hourly risk ``r_total`` before computing loss probabilities.
+    """
     as_of = _require_utc(queue.as_of)
     hours = risk.hours
     n_h = len(hours)
+    eff_risk = [min(max(risk_aversion * r, 0.0), 1.0) for r in risk.r_total]
     moratoria = _all_moratoria(queue, geometry)
     vis_stations = _hourly_station_visibility(hours, geometry)
 
@@ -220,16 +229,77 @@ def schedule_jobs(
 
         # 1. Search contiguous windows of length n_hours
         feasible_set = set(feasible_hours)
-        best_contig: tuple[float, int] | None = None
+        span_h = max((win_end_bound - win_start_bound).total_seconds() / 3600.0, 1.0)
+
+        if job.type != JobType.CRITICAL_COMMAND:
+            # Non-critical jobs: maximize value * (1 - loss_prob) - lateness_penalty, no hard loss cap
+            best_nc: tuple[float, float, int] | None = None
+            for i in feasible_hours:
+                block = list(range(i, i + n_hours))
+                if all(b in feasible_set for b in block):
+                    lp = _loss_prob([eff_risk[b] for b in block])
+                    delay_h = max(0.0, (hours[i] - win_start_bound).total_seconds() / 3600.0)
+                    lateness_pen = lateness_weight * job.value * (delay_h / span_h)
+                    obj = job.value * (1.0 - lp) - lateness_pen
+                    if best_nc is None or obj > best_nc[0]:
+                        best_nc = (obj, lp, i)
+            if best_nc is not None:
+                _, lp, start_i = best_nc
+                chosen = list(range(start_i, start_i + n_hours))
+                for b in chosen:
+                    _consume_hour_mb(b, mb_per_slot)
+                w_start = hours[chosen[0]]
+                w_end = hours[chosen[-1]] + timedelta(hours=1)
+                action = Action.TRANSMIT_NOW if w_start <= as_of + timedelta(hours=1) else Action.HOLD_UNTIL
+                assignments.append(
+                    Assignment(
+                        job_id=job.id,
+                        action=action,
+                        window_start=w_start,
+                        window_end=w_end,
+                        expected_value=job.value * (1.0 - lp),
+                        loss_prob=lp,
+                        risk_value=max(eff_risk[b] for b in chosen),
+                        constraints_applied=sorted(set(applied_moratoria)) + ["station_visibility", "utility_lateness"],
+                        rationale=f"Contiguous {n_hours}h window maximizing utility-lateness (loss_prob={lp:.3f}).",
+                    )
+                )
+                continue
+
+            sorted_hrs = sorted(feasible_hours, key=lambda idx: (eff_risk[idx], idx))
+            chosen_split = sorted(sorted_hrs[:n_hours])
+            lp_split = _loss_prob([eff_risk[b] for b in chosen_split])
+            for b in chosen_split:
+                _consume_hour_mb(b, mb_per_slot)
+            assignments.append(
+                Assignment(
+                    job_id=job.id,
+                    action=Action.SPLIT_DOWNLINK,
+                    window_start=hours[chosen_split[0]],
+                    window_end=hours[chosen_split[-1]] + timedelta(hours=1),
+                    expected_value=job.value * (1.0 - lp_split),
+                    loss_prob=lp_split,
+                    risk_value=max(eff_risk[b] for b in chosen_split),
+                    constraints_applied=sorted(set(applied_moratoria)) + ["station_visibility", "utility_lateness"],
+                    rationale=f"Split across {n_hours} lowest-risk feasible hours (loss_prob={lp_split:.3f}).",
+                )
+            )
+            continue
+
+        # Critical commands: keep hard cap first, then high-risk fallback if a window exists before deadline
+        best_contig_capped: tuple[float, int] | None = None
+        best_contig_any: tuple[float, int] | None = None
         for i in feasible_hours:
             block = list(range(i, i + n_hours))
             if all(b in feasible_set for b in block):
-                lp = _loss_prob([risk.r_total[b] for b in block])
-                if lp <= job.max_loss_prob and (best_contig is None or lp < best_contig[0]):
-                    best_contig = (lp, i)
+                lp = _loss_prob([eff_risk[b] for b in block])
+                if best_contig_any is None or lp < best_contig_any[0]:
+                    best_contig_any = (lp, i)
+                if lp <= job.max_loss_prob and (best_contig_capped is None or lp < best_contig_capped[0]):
+                    best_contig_capped = (lp, i)
 
-        if best_contig is not None:
-            lp, start_i = best_contig
+        if best_contig_capped is not None:
+            lp, start_i = best_contig_capped
             chosen = list(range(start_i, start_i + n_hours))
             for b in chosen:
                 _consume_hour_mb(b, mb_per_slot)
@@ -248,7 +318,7 @@ def schedule_jobs(
                     window_end=w_end,
                     expected_value=job.value * (1.0 - lp),
                     loss_prob=lp,
-                    risk_value=max(risk.r_total[b] for b in chosen),
+                    risk_value=max(eff_risk[b] for b in chosen),
                     constraints_applied=constraints,
                     rationale=f"Contiguous {n_hours}h window with lowest loss_prob={lp:.3f}.",
                 )
@@ -256,9 +326,9 @@ def schedule_jobs(
             continue
 
         # 2. Try split_downlink across lowest-risk feasible hours
-        sorted_hrs = sorted(feasible_hours, key=lambda idx: (risk.r_total[idx], idx))
+        sorted_hrs = sorted(feasible_hours, key=lambda idx: (eff_risk[idx], idx))
         chosen_split = sorted(sorted_hrs[:n_hours])
-        lp_split = _loss_prob([risk.r_total[b] for b in chosen_split])
+        lp_split = _loss_prob([eff_risk[b] for b in chosen_split])
         if lp_split <= job.max_loss_prob:
             for b in chosen_split:
                 _consume_hour_mb(b, mb_per_slot)
@@ -274,14 +344,14 @@ def schedule_jobs(
                     window_end=hours[chosen_split[-1]] + timedelta(hours=1),
                     expected_value=job.value * (1.0 - lp_split),
                     loss_prob=lp_split,
-                    risk_value=max(risk.r_total[b] for b in chosen_split),
+                    risk_value=max(eff_risk[b] for b in chosen_split),
                     constraints_applied=constraints,
                     rationale=f"Split across {n_hours} lowest-risk feasible hours (loss_prob={lp_split:.3f}).",
                 )
             )
             continue
 
-        # 3. Relay (only if configured) or Defer if horizon continues, else Infeasible
+        # 3. Relay (only if configured) or high-risk fallback (never leave unscheduled when window exists)
         if relay_available:
             assignments.append(
                 Assignment(
@@ -291,37 +361,39 @@ def schedule_jobs(
                     window_end=hours[chosen_split[-1]] + timedelta(hours=1),
                     expected_value=job.value * (1.0 - job.max_loss_prob),
                     loss_prob=job.max_loss_prob,
-                    risk_value=max(risk.r_total[b] for b in chosen_split),
+                    risk_value=max(eff_risk[b] for b in chosen_split),
                     constraints_applied=["relay_fallback"],
                     rationale="Direct link exceeded max_loss_prob; routed via relay.",
                 )
             )
             continue
 
-        if hours and win_end_bound > hours[-1] + timedelta(hours=1):
-            assignments.append(
-                Assignment(
-                    job_id=job.id,
-                    action=Action.DEFER,
-                    window_start=None,
-                    window_end=None,
-                    expected_value=job.value * (1.0 - job.max_loss_prob),
-                    loss_prob=job.max_loss_prob,
-                    risk_value=max(risk.r_total[b] for b in chosen_split),
-                    constraints_applied=["horizon_defer", f"max_loss_prob<={job.max_loss_prob:.2f}"],
-                    rationale=f"Best in-horizon loss_prob={lp_split:.3f} > max_loss_prob={job.max_loss_prob:.2f}; deferred.",
-                )
-            )
+        if best_contig_any is not None:
+            lp, start_i = best_contig_any
+            chosen = list(range(start_i, start_i + n_hours))
+            action = Action.TRANSMIT_NOW if hours[chosen[0]] <= as_of + timedelta(hours=1) else Action.HOLD_UNTIL
         else:
-            infeasible.append(
-                Infeasible(
-                    job_id=job.id,
-                    reason=(
-                        f"Best feasible {n_hours}h loss_prob={lp_split:.3f} exceeds "
-                        f"max_loss_prob={job.max_loss_prob:.3f}."
-                    ),
-                )
+            chosen = chosen_split
+            lp = lp_split
+            action = Action.SPLIT_DOWNLINK
+        for b in chosen:
+            _consume_hour_mb(b, mb_per_slot)
+        assignments.append(
+            Assignment(
+                job_id=job.id,
+                action=action,
+                window_start=hours[chosen[0]],
+                window_end=hours[chosen[-1]] + timedelta(hours=1),
+                expected_value=job.value * (1.0 - lp),
+                loss_prob=lp,
+                risk_value=max(eff_risk[b] for b in chosen),
+                constraints_applied=sorted(set(applied_moratoria)) + ["station_visibility", "high_risk_fallback"],
+                rationale=(
+                    f"High-risk fallback: best feasible {n_hours}h loss_prob={lp:.3f} > "
+                    f"max_loss_prob={job.max_loss_prob:.2f}."
+                ),
             )
+        )
 
     return SchedulePlan(
         plan_id=plan_id or f"plan_{queue.mission_id}_{as_of.strftime('%Y%m%dT%H%M%SZ')}_s{seed}",
