@@ -5,10 +5,15 @@ import pytest
 
 from core.benchmarks.jobs_generator import generate_synthetic_queue
 from core.benchmarks.metrics import aggregate_plan_scores, score_plan
-from core.benchmarks.planners import run_helios_planner, run_naive_planner, run_rule_based_planner
+from core.benchmarks.planners import (
+    replan_after_observation,
+    run_helios_planner,
+    run_naive_planner,
+    run_rule_based_planner,
+)
 from core.benchmarks.run_benchmark import run_benchmark
 from core.benchmarks.truth import build_truth_mask
-from core.contracts import EnsembleSummary, GeometrySeries
+from core.contracts import Action, EnsembleSummary, GeometrySeries
 from core.ingestion.normalize import CMEAnalysis
 from core.risk_scheduler import EnsembleRiskInput, RiskConfig
 
@@ -30,18 +35,21 @@ def _tiny_geometry(hours: int = 96) -> GeometrySeries:
 
 
 def test_truth_mask_planners_metrics_and_bootstrap():
-    g = _tiny_geometry(96)
-    q = generate_synthetic_queue("earth-demo", T0, horizon_hours=96, seed=1)
-    assert q == generate_synthetic_queue("earth-demo", T0, horizon_hours=96, seed=1)
+    g = _tiny_geometry(120)
+    q = generate_synthetic_queue("earth-demo", T0, horizon_hours=120, seed=1, arrival_anchor_h=48.0)
+    assert q == generate_synthetic_queue("earth-demo", T0, horizon_hours=120, seed=1, arrival_anchor_h=48.0)
 
-    obs_shock = T0 + timedelta(hours=40)
+    obs_shock = T0 + timedelta(hours=48)
     truth = build_truth_mask(g.timestamps, g, obs_shock_time=obs_shock, duration_h=24.0)
     assert sum(truth) == 24
-    assert truth[39] is False and truth[40] is True and truth[63] is True and truth[64] is False
+    assert truth[47] is False and truth[48] is True and truth[71] is True and truth[72] is False
 
     rcfg = RiskConfig()
     p_naive = run_naive_planner(q, g, rcfg, seed=1)
     p_rule = run_rule_based_planner(q, g, rcfg, enlil_est=obs_shock, margin_h=6.0, duration_h=24.0, seed=1)
+    p_rule_fb = run_rule_based_planner(q, g, rcfg, enlil_est=None, margin_h=6.0, duration_h=24.0, seed=1)
+    assert p_rule_fb.config_version == "rule_fallback_to_naive"
+    assert p_rule_fb.assignments == p_naive.assignments
 
     summary = EnsembleSummary(
         ensemble_id="e1", cme_id="c1", target="earth", as_of=T0, n=50, seed=1, hit_prob=1.0
@@ -70,8 +78,20 @@ def test_truth_mask_planners_metrics_and_bootstrap():
     assert s_naive.delivered_value >= 0.0
 
     agg = aggregate_plan_scores([s_hel, s_rule], seed=0)
-    lo, est, hi = agg["delivered_value"][1], agg["delivered_value"][0], agg["delivered_value"][2]
+    lo, est, hi = agg["on_time_utility"][1], agg["on_time_utility"][0], agg["on_time_utility"][2]
     assert lo <= est <= hi
+    assert s_hel.late_delivery == 0
+
+    # Regression test: replan_after_observation freezes jobs started before obs_as_of
+    obs_as_of = T0 + timedelta(hours=50)
+    started_before = [a for a in p_hel.assignments if a.window_start is not None and a.window_start < obs_as_of]
+    p_replan = replan_after_observation(
+        p_hel, q, obs_as_of, g, rcfg, [EnsembleRiskInput(summary, arrays, analysis)], seed=1
+    )
+    replan_by_id = {a.job_id: a for a in p_replan.assignments}
+    for a in started_before:
+        assert replan_by_id[a.job_id] == a
+        assert replan_by_id[a.job_id].action != Action.DEFER
 
 
 def test_run_benchmark_refuses_2024_without_final():
