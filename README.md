@@ -34,6 +34,9 @@ cd frontend && npm install && npm run dev   # UI on :5173, proxies /api -> :8000
 - Importance reweighting, ESS, systematic resampling (`core/physics/assimilation.py`)
 - Provenance guard that rejects unbound numbers in agent briefs (`server/agents/provenance.py`)
 - Network-blocking test fixture that enforces the offline rule
+- Backend-agnostic `HeliosRepository` (`server/db/`) with `SQLiteRepository` and `DynamoDBRepository` (`HELIOS_DB_BACKEND=sqlite|dynamodb`), write-once audit tables (`tool_call`, `plan_status_event`, `approval`), and `by_plan_id` GSI
+- Audited FastAPI tool layer (`server/api/`) with `{tool_call_id, tool, as_of, config_version, result}` envelope, UTC `as_of` validation (blocking 2024+), `Authorization: Bearer` / `X-Approver-Token` approval gate, and async `POST /runs` (`HELIOS_RUN_WORKER=thread|lambda`)
+- AWS SAM deployment stack (`deploy/template.yaml`, `deploy/Dockerfile`, `deploy/check_no_2024.py`, `deploy/README.md`) with 1 RCU / 1 WCU DynamoDB tables (9 RCU / 9 WCU total), S3 artifacts bucket, SSM approver token, 7-day CloudWatch log retention, budget alarm, and build-time 2024 data guard
 - CI (ruff + pytest + frontend build), PR template, CODEOWNERS
 
 ## What is intentionally NOT here
