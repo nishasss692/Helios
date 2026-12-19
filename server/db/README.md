@@ -16,3 +16,5 @@ Backend-agnostic `HeliosRepository` interface (`server/db/repository.py`) with t
 | `ensemble_metadata` | `helios_ensemble_metadata` | `ensemble_id` (S) | — | None | No |
 
 Audit tables (`tool_call`, `plan_status_event`, `approval`) are append-only: writes use `ConditionExpression` `attribute_not_exists(...)` and the Lambda IAM policy explicitly denies `dynamodb:UpdateItem`, `dynamodb:DeleteItem`, and `dynamodb:DeleteTable`.
+
+Plan status vocabulary: `proposed` | `approved` | `rejected` | `superseded`.

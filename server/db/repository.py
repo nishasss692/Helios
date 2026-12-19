@@ -32,7 +32,7 @@ class PlanRecord(BaseModel):
     plan_id: str
     mission_id: str
     as_of: str
-    status: str = "pending"
+    status: str = "proposed"
     plan_json: dict[str, Any] = Field(default_factory=dict)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)

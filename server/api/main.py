@@ -396,7 +396,7 @@ def create_app(
             plan_id=pid,
             mission_id=req.mission_id,
             as_of=resolved_as_of,
-            status="pending",
+            status="proposed",
             plan_json=req.plan_json,
             created_at=now,
             updated_at=now,
@@ -406,9 +406,9 @@ def create_app(
             PlanStatusEventRecord(
                 event_id=_new_id("evt"),
                 plan_id=pid,
-                status="pending",
+                status="proposed",
                 actor="planner",
-                reason="Plan created",
+                reason="Plan proposed",
             )
         )
         return resolved_as_of, {"plan": rec.model_dump()}, {"plan_id": pid}
