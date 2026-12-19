@@ -1,0 +1,255 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: HELIOS API + DynamoDB (5 RCU/5 WCU) + S3 + SSM + 7d Logs + Budget Alarm
+
+Parameters:
+  TablePrefix:
+    Type: String
+    Default: helios_
+  ApproverTokenValue:
+    Type: String
+    NoEcho: true
+    Default: change-me-before-deploy
+    Description: Initial value stored in SSM Parameter /helios/approver_token
+  BudgetLimitUsd:
+    Type: Number
+    Default: 5
+  BudgetAlertEmail:
+    Type: String
+    Default: alerts@example.com
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+
+Resources:
+  HeliosHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, PUT, OPTIONS]
+        AllowHeaders: [Content-Type, X-Approver-Token]
+
+  ApproverTokenParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /helios/approver_token
+      Type: String
+      Value: !Ref ApproverTokenValue
+      Description: HELIOS plan approval token
+
+  HeliosArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  HeliosApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-api
+      RetentionInDays: 7
+
+  # --- DynamoDB Tables (1 per entity, 5 RCU / 5 WCU) ---
+  ToolCallTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}tool_call
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: tool_call_id, AttributeType: S }
+        - { AttributeName: plan_id, AttributeType: S }
+        - { AttributeName: created_at, AttributeType: S }
+      KeySchema:
+        - { AttributeName: tool_call_id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: by_plan_id
+          KeySchema:
+            - { AttributeName: plan_id, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+          ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+
+  PlanTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}plan
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: plan_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: plan_id, KeyType: HASH }
+
+  PlanStatusEventTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}plan_status_event
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: plan_id, AttributeType: S }
+        - { AttributeName: event_ts_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: plan_id, KeyType: HASH }
+        - { AttributeName: event_ts_id, KeyType: RANGE }
+
+  ApprovalTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}approval
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: plan_id, AttributeType: S }
+        - { AttributeName: approval_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: plan_id, KeyType: HASH }
+        - { AttributeName: approval_id, KeyType: RANGE }
+
+  ReplaySessionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}replay_session
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: session_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: session_id, KeyType: HASH }
+
+  ConfigVersionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}config_version
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: config_name, AttributeType: S }
+        - { AttributeName: version, AttributeType: S }
+      KeySchema:
+        - { AttributeName: config_name, KeyType: HASH }
+        - { AttributeName: version, KeyType: RANGE }
+
+  RunTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}run
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: run_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: run_id, KeyType: HASH }
+
+  EnsembleMetadataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}ensemble_metadata
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      AttributeDefinitions:
+        - { AttributeName: ensemble_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: ensemble_id, KeyType: HASH }
+
+  # --- Lambda Container Function ---
+  HeliosApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: HeliosApiLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-api
+      PackageType: Image
+      LoggingConfig:
+        LogGroup: !Ref HeliosApiLogGroup
+      Environment:
+        Variables:
+          HELIOS_DB_BACKEND: dynamodb
+          HELIOS_DDB_PREFIX: !Ref TablePrefix
+          HELIOS_S3_BUCKET: !Ref HeliosArtifactsBucket
+          HELIOS_APPROVER_TOKEN: !Sub '{{resolve:ssm:${ApproverTokenParam}}}'
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeliosHttpApi
+            Path: /{proxy+}
+            Method: ANY
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref HeliosArtifactsBucket
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+                - dynamodb:Scan
+              Resource:
+                - !GetAtt PlanTable.Arn
+                - !GetAtt ReplaySessionTable.Arn
+                - !GetAtt ConfigVersionTable.Arn
+                - !GetAtt RunTable.Arn
+                - !GetAtt EnsembleMetadataTable.Arn
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:Query
+                - dynamodb:Scan
+              Resource:
+                - !GetAtt ToolCallTable.Arn
+                - !Sub ${ToolCallTable.Arn}/index/by_plan_id
+                - !GetAtt PlanStatusEventTable.Arn
+                - !GetAtt ApprovalTable.Arn
+            - Effect: Deny
+              Action:
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:DeleteTable
+              Resource:
+                - !GetAtt ToolCallTable.Arn
+                - !GetAtt PlanStatusEventTable.Arn
+                - !GetAtt ApprovalTable.Arn
+    Metadata:
+      Dockerfile: deploy/Dockerfile
+      DockerContext: ..
+      DockerTag: python3.11-v1
+
+  # --- Monthly Budget Alarm ---
+  MonthlyBudgetAlarm:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub ${AWS::StackName}-monthly-budget
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref BudgetLimitUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${HeliosHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  ArtifactsBucket:
+    Value: !Ref HeliosArtifactsBucket
