@@ -150,6 +150,26 @@ class SQLiteRepository:
             except sqlite3.IntegrityError as exc:
                 raise AuditImmutableError(f"tool_call {record.tool_call_id} already exists.") from exc
 
+    def get_tool_call(self, tool_call_id: str) -> ToolCallRecord | None:
+        with self._lock:
+            r = self._conn.execute(
+                "SELECT * FROM tool_call WHERE tool_call_id = ?", (tool_call_id,)
+            ).fetchone()
+        if r is None:
+            return None
+        return ToolCallRecord(
+            tool_call_id=r["tool_call_id"],
+            plan_id=r["plan_id"],
+            tool_name=r["tool_name"],
+            as_of=r["as_of"],
+            inputs=json.loads(r["inputs_json"]),
+            outputs=json.loads(r["outputs_json"]),
+            output_hash=r["output_hash"],
+            status=r["status"],
+            duration_ms=float(r["duration_ms"]),
+            created_at=r["created_at"],
+        )
+
     def list_tool_calls(self, plan_id: str | None = None) -> list[ToolCallRecord]:
         with self._lock:
             if plan_id is not None:

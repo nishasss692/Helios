@@ -162,6 +162,10 @@ class DynamoDBRepository:
                 raise AuditImmutableError(f"tool_call {record.tool_call_id} already exists.") from exc
             raise
 
+    def get_tool_call(self, tool_call_id: str) -> ToolCallRecord | None:
+        item = self._t("tool_call").get_item(Key={"tool_call_id": tool_call_id}).get("Item")
+        return ToolCallRecord(**_from_ddb(item)) if item else None
+
     def list_tool_calls(self, plan_id: str | None = None) -> list[ToolCallRecord]:
         if plan_id is not None:
             resp = self._t("tool_call").query(

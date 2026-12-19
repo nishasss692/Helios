@@ -14,11 +14,30 @@ DONKI / NOAA / JPL ephemerides
 Trigger -> Watcher -> Forecaster -> Planner -> Red Team -> Verifier -> Briefer -> Human approval -> Commit.
 Max 3 Planner<->Verifier loops, then escalate. Agents cannot commit plans; only an authenticated approval can.
 
-## Tool API (FastAPI)
-`GET /events` · `GET /geometry` · `POST /ensembles` · `POST /ensembles/{id}/assimilate` · `GET /risk` · `POST /plans` ·
-`GET /plans/{id}` · `GET /plans/{id}/diff` · `POST /plans/{id}/approve|reject` · `POST /runs` · `GET /runs/{id}/stream` (SSE) ·
-`GET /runs/{id}` · `POST /replay` · `POST /benchmarks` · `GET /benchmarks/{id}` · `GET|PUT /config`.
-Every call: takes `as_of`, returns `tool_call_id`, logs inputs/outputs/duration to the append-only audit log.
+## Tool API (FastAPI, `server/api/main.py`)
+All tool endpoints use `@audited_tool`, enforce UTC-aware `as_of` (or `X-Replay-Session`) with `config/splits.json` guard, and return `{tool_call_id, tool, as_of, config_version, result}`.
+
+| Method & Path | Audited | Purpose |
+|---|---|---|
+| `GET /health` | No | Health check + `contract_version` |
+| `GET /missions` | Yes | List `mars-demo`, `earth-demo`, `moon-demo` |
+| `GET /cmes` | Yes | CMEs visible at `as_of` + latest analysis + ENLIL + shocks under `obs_mode` |
+| `GET /geometry` | Yes | `GeometrySeries` (503 if `de440s.bsp` missing) |
+| `POST /ensembles` | Yes | Run/cache DBM `EnsembleSummary` + `.npz` (local or S3) |
+| `POST /ensembles/{id}/assimilate` | Yes | Shock assimilation (`409` with `usable_at` if before gate) |
+| `GET /ensembles/{id}` | No | Read ensemble metadata |
+| `GET /risk` | Yes | `RiskSeries` (`risk-v0`) from geometry + ensembles |
+| `POST /plans` | Yes | Schedule plan (`proposed`) with optional `frozen_plan_id` replanning |
+| `GET /plans/{id}` | No | Read plan + status events + approvals |
+| `GET /plans/{id}/diff` | Yes | Per-job diff (`changed_jobs`, `added_jobs`, `removed_jobs`, `newly_infeasible`) |
+| `POST /plans/{id}/approve\|reject` | Yes | Approval gate (`Authorization: Bearer` / `X-Approver-Token`) |
+| `POST /runs` | Yes | Async run (`202`, `ThreadRunWorker` / `LambdaAsyncRunWorker`) |
+| `GET /runs/{id}` | No | Read run status & progress |
+| `POST /replay` | Yes | Create replay session `{start_clock, obs_mode, obs_latency_h}` |
+| `GET /replay/{id}` | Yes | Read replay session |
+| `POST /replay/{id}/step` | Yes | Advance replay clock by `{hours}` |
+| `PUT /config/{name}` / `GET /config/{name}` | Yes / No | Versioned config store |
+| `GET /tool_calls` | No | Audit log (supports `?plan_id=` full lineage) |
 
 ## Provenance
 Briefer writes `{{tc_0142.arrival.p50}}`-style tokens, never raw numbers. `server/agents/provenance.py` rejects unbound numerals and

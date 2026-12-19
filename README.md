@@ -25,8 +25,15 @@ pip install -e ".[dev]"          # add ,solver for OR-Tools
 cp .env.example .env
 make test                        # offline; must pass before every PR
 make api                         # FastAPI on :8000  (GET /health)
+python -m scripts.demo_api_replay # Offline API replay demo (2023-11-22 CME, synthetic queue)
 cd frontend && npm install && npm run dev   # UI on :5173, proxies /api -> :8000
 ```
+
+Example API call sequence (with `X-Replay-Session` header):
+1. `POST /replay` `{"cme_id": "2023-11-22T21:36:00-CME-001", "start_clock": "2023-11-23T19:00:00Z", "obs_mode": "latency", "obs_latency_h": 2.0}`
+2. `POST /ensembles` `{"cme_id": "2023-11-22T21:36:00-CME-001", "target": "earth"}`
+3. `POST /plans` `{"queue": <JobQueueConstraints>, "ensemble_ids": ["<ens_id>"]}`
+4. `POST /replay/{id}/step` `{"hours": 35.5}` -> `POST /ensembles/{id}/assimilate` -> `POST /plans` (with `frozen_plan_id`) -> `GET /plans/{id}/diff?against=<prior_plan_id>` -> `GET /tool_calls?plan_id=<id>`
 
 ## What already works in this scaffold
 - Pydantic contracts for all 5 shared interfaces (`core/contracts/`) with validation + round-trip tests

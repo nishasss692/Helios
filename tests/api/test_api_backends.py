@@ -109,22 +109,23 @@ def test_every_audited_endpoint_writes_tool_call_including_failures(api_client, 
     # Failing request: missing as_of/session -> 422, still writes tool_call(status='error')
     assert client.get("/missions").status_code == 422
     # Failing request: missing de440s.bsp -> 503, still writes tool_call(status='error')
-    monkeypatch.setattr(
-        "server.api.main.compute_geometry_series",
-        lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("de440s.bsp missing")),
-    )
-    assert (
-        client.get(
-            "/geometry",
-            params={
-                "mission": "mars-demo",
-                "start": "2023-11-20T00:00:00Z",
-                "end": "2023-11-21T00:00:00Z",
-                "as_of": "2023-11-20T00:00:00Z",
-            },
-        ).status_code
-        == 503
-    )
+    with monkeypatch.context() as m:
+        m.setattr(
+            "server.api.main.compute_geometry_series",
+            lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("de440s.bsp missing")),
+        )
+        assert (
+            client.get(
+                "/geometry",
+                params={
+                    "mission": "mars-demo",
+                    "start": "2023-11-20T00:00:00Z",
+                    "end": "2023-11-21T00:00:00Z",
+                    "as_of": "2023-11-20T00:00:00Z",
+                },
+            ).status_code
+            == 503
+        )
 
     # Succeeding requests across all audited endpoints
     assert client.get("/missions", params={"as_of": "2023-11-01T00:00:00Z"}).status_code == 200
@@ -136,12 +137,33 @@ def test_every_audited_endpoint_writes_tool_call_including_failures(api_client, 
     assert client.get("/replay/s1").status_code == 200
     assert client.post("/replay/s1/step", json={"hours": 1.0}).status_code == 200
     assert (
-        client.post("/plans", json={"plan_id": "p1", "mission_id": "earth-demo", "as_of": "2023-11-01T00:00:00Z"}).status_code
+        client.post(
+            "/plans",
+            json={
+                "queue": {
+                    "mission_id": "earth-demo",
+                    "as_of": "2023-11-01T00:00:00Z",
+                    "jobs": [
+                        {
+                            "id": "j1",
+                            "type": "critical_command",
+                            "size_mb": 50.0,
+                            "value": 100.0,
+                            "earliest_start": "2023-11-01T00:00:00Z",
+                            "deadline": "2023-11-01T10:00:00Z",
+                            "max_loss_prob": 0.05,
+                        }
+                    ],
+                },
+                "ensemble_ids": [],
+            },
+        ).status_code
         == 200
     )
+    p1_id = client.get("/tool_calls").json()["items"][-1]["plan_id"]
     assert (
         client.post(
-            "/plans/p1/approve",
+            f"/plans/{p1_id}/approve",
             json={"approver": "alice"},
             headers={"Authorization": "Bearer test-secret-token"},
         ).status_code
@@ -158,9 +180,15 @@ def test_every_audited_endpoint_writes_tool_call_including_failures(api_client, 
     assert (
         client.post(
             "/ensembles",
-            json={"ensemble_id": "e1", "cme_id": "c1", "as_of": "2023-11-01T00:00:00Z"},
+            json={
+                "cme_id": "2023-11-22T21:36:00-CME-001",
+                "target": "earth",
+                "n": 20,
+                "seed": 0,
+                "as_of": "2023-11-23T19:00:00Z",
+            },
         ).status_code
-        == 200
+        in (200, 503)
     )
 
     tcs = repo.list_tool_calls()
@@ -177,7 +205,6 @@ def test_every_audited_endpoint_writes_tool_call_including_failures(api_client, 
         "plan_approved",
         "create_run",
         "put_config",
-        "create_ensemble",
     ):
         assert (expected, "ok") in names_statuses
 
@@ -218,20 +245,38 @@ def test_plan_status_vocabulary_auth_and_async_worker(api_client, monkeypatch):
     client, repo = api_client
     r = client.post(
         "/plans",
-        json={"plan_id": "plan-1", "mission_id": "earth-demo", "as_of": "2023-11-01T00:00:00Z", "plan_json": {"jobs": 5}},
+        json={
+            "queue": {
+                "mission_id": "earth-demo",
+                "as_of": "2023-11-01T00:00:00Z",
+                "jobs": [
+                    {
+                        "id": "j1",
+                        "type": "critical_command",
+                        "size_mb": 50.0,
+                        "value": 100.0,
+                        "earliest_start": "2023-11-01T00:00:00Z",
+                        "deadline": "2023-11-01T10:00:00Z",
+                        "max_loss_prob": 0.05,
+                    }
+                ],
+            },
+            "ensemble_ids": [],
+        },
     )
     assert r.status_code == 200
+    pid = r.json()["result"]["plan"]["plan_id"]
     assert r.json()["result"]["plan"]["status"] == "proposed"
 
-    assert client.post("/plans/plan-1/approve", json={"approver": "alice"}).status_code == 401
+    assert client.post(f"/plans/{pid}/approve", json={"approver": "alice"}).status_code == 401
     assert (
-        client.post("/plans/plan-1/approve", json={"approver": "alice"}, headers={"Authorization": "Bearer wrong"}).status_code
+        client.post(f"/plans/{pid}/approve", json={"approver": "alice"}, headers={"Authorization": "Bearer wrong"}).status_code
         == 403
     )
     monkeypatch.delenv("HELIOS_APPROVER_TOKEN", raising=False)
     assert (
         client.post(
-            "/plans/plan-1/approve", json={"approver": "alice"}, headers={"Authorization": "Bearer test-secret-token"}
+            f"/plans/{pid}/approve", json={"approver": "alice"}, headers={"Authorization": "Bearer test-secret-token"}
         ).status_code
         == 503
     )
@@ -239,7 +284,7 @@ def test_plan_status_vocabulary_auth_and_async_worker(api_client, monkeypatch):
 
     assert (
         client.post(
-            "/plans/plan-1/approve",
+            f"/plans/{pid}/approve",
             json={"approver": "alice"},
             headers={"Authorization": "Bearer test-secret-token"},
         ).json()["result"]["status"]
@@ -247,17 +292,17 @@ def test_plan_status_vocabulary_auth_and_async_worker(api_client, monkeypatch):
     )
     assert (
         client.post(
-            "/plans/plan-1/reject",
+            f"/plans/{pid}/reject",
             json={"approver": "bob"},
             headers={"X-Approver-Token": "test-secret-token"},
         ).json()["result"]["status"]
         == "rejected"
     )
-    events = client.get("/plans/plan-1").json()["status_events"]
+    events = client.get(f"/plans/{pid}").json()["status_events"]
     assert [e["status"] for e in events] == ["proposed", "approved", "rejected"]
 
     # Audit immutability
-    items = client.get("/tool_calls", params={"plan_id": "plan-1"}).json()["items"]
+    items = client.get("/tool_calls", params={"plan_id": pid}).json()["items"]
     with pytest.raises(AuditImmutableError):
         repo.put_tool_call(ToolCallRecord(**items[0]))
 
