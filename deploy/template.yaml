@@ -176,6 +176,8 @@ Resources:
     Properties:
       FunctionName: !Sub ${AWS::StackName}-api
       PackageType: Image
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
       LoggingConfig:
         LogGroup: !Ref HeliosApiLogGroup
       Environment:

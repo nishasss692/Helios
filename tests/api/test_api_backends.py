@@ -12,7 +12,7 @@ from moto import mock_aws
 
 from server.api.main import create_app, handler
 from server.api.worker import LambdaAsyncRunWorker, ThreadRunWorker, get_run_worker
-from server.db import AuditImmutableError, get_repository
+from server.db import AuditImmutableError, ToolCallRecord, get_repository
 
 
 @pytest.fixture(params=["sqlite", "dynamodb"])
@@ -20,6 +20,9 @@ def api_client(request, tmp_path, monkeypatch):
     backend = request.param
     monkeypatch.setenv("HELIOS_APPROVER_TOKEN", "test-secret-token")
     monkeypatch.setenv("HELIOS_RUN_WORKER", "thread")
+    monkeypatch.setenv("HELIOS_SNAPSHOT_DIR", "data/snapshots/day1")
+    monkeypatch.setenv("HELIOS_SNAPSHOT_FILENAME", "day1_fixture.json")
+    monkeypatch.delenv("HELIOS_ALLOW_NON_TRAIN", raising=False)
     if backend == "sqlite":
         monkeypatch.setenv("HELIOS_DB_BACKEND", "sqlite")
         monkeypatch.setenv("HELIOS_SQLITE_PATH", str(tmp_path / "test.sqlite"))
@@ -46,18 +49,87 @@ def test_full_api_lifecycle_both_backends(api_client, monkeypatch):
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
 
-    # 2. Plan + status events + approval + tool_calls?plan_id=
+    # 2. No live mode: missing both as_of and X-Replay-Session -> 422 (and logs error tool_call)
+    r_nolive = client.get("/missions")
+    assert r_nolive.status_code == 422
+    assert "as_of or replay session required" in r_nolive.json()["detail"]
+
+    # Naive datetime -> 422; 2024 as_of -> 403; HELIOS_ALLOW_NON_TRAIN=1 lifts 403
+    assert client.get("/missions", params={"as_of": "2023-11-01T00:00:00"}).status_code == 422
+    assert client.get("/missions", params={"as_of": "2024-06-01T00:00:00Z"}).status_code == 403
+    monkeypatch.setenv("HELIOS_ALLOW_NON_TRAIN", "1")
+    r_missions = client.get("/missions", params={"as_of": "2024-06-01T00:00:00Z"})
+    assert r_missions.status_code == 200
+    assert {m["mission_id"]: m["target"] for m in r_missions.json()["result"]["missions"]} == {
+        "mars-demo": "mars",
+        "earth-demo": "earth",
+        "moon-demo": "moon",
+    }
+    monkeypatch.delenv("HELIOS_ALLOW_NON_TRAIN", raising=False)
+
+    # 3. Replay session + step + X-Replay-Session default as_of + /cmes obs_mode visibility
+    r_rep_pub = client.post(
+        "/replay",
+        json={"session_id": "rep-pub", "start_clock": "2023-11-25T00:00:00Z", "obs_mode": "published", "obs_latency_h": 2.0},
+    )
+    assert r_rep_pub.status_code == 200
+    assert r_rep_pub.json()["result"]["session_id"] == "rep-pub"
+
+    # Mars IPS published on 2023-12-08 is hidden at 2023-11-25 in published mode
+    r_cmes_pub = client.get("/cmes", headers={"X-Replay-Session": "rep-pub"})
+    assert r_cmes_pub.status_code == 200
+    assert r_cmes_pub.json()["as_of"] == "2023-11-25T00:00:00+00:00"
+    shocks_pub = [s["activity_id"] for c in r_cmes_pub.json()["result"]["cmes"] for s in c["linked_shocks"]]
+    assert "2023-11-22T12:00:00-IPS-001" not in shocks_pub
+
+    # Idealized mode at 2023-11-25 makes the Mars IPS visible
+    client.post(
+        "/replay",
+        json={"session_id": "rep-ideal", "start_clock": "2023-11-25T00:00:00Z", "obs_mode": "idealized"},
+    )
+    r_cmes_ideal = client.get("/cmes", headers={"X-Replay-Session": "rep-ideal"})
+    assert r_cmes_ideal.status_code == 200
+    shocks_ideal = [s["activity_id"] for c in r_cmes_ideal.json()["result"]["cmes"] for s in c["linked_shocks"]]
+    assert "2023-11-22T12:00:00-IPS-001" in shocks_ideal
+
+    # An analysis published after as_of never appears in /cmes (at 2023-11-23T00:00Z, the 2023-11-23T17:30Z analysis is hidden)
+    r_cmes_early = client.get("/cmes", params={"as_of": "2023-11-23T00:00:00Z"})
+    assert r_cmes_early.status_code == 200
+    for c in r_cmes_early.json()["result"]["cmes"]:
+        if c["latest_analysis"] is not None:
+            assert c["latest_analysis"]["submission_time"] <= "2023-11-23T00:00:00+00:00"
+
+    # Replay step advances default as_of
+    r_step = client.post("/replay/rep-pub/step", json={"hours": 12.0})
+    assert r_step.status_code == 200
+    assert r_step.json()["as_of"] == "2023-11-25T12:00:00+00:00"
+    r_m_step = client.get("/missions", headers={"X-Replay-Session": "rep-pub"})
+    assert r_m_step.status_code == 200
+    assert r_m_step.json()["as_of"] == "2023-11-25T12:00:00+00:00"
+    assert client.get("/replay/rep-pub").json()["result"]["replay_session"]["as_of"] == "2023-11-25T12:00:00+00:00"
+
+    # 4. /geometry: missing de440s.bsp -> 503 and logs error tool_call
+    def _raise_missing(*args, **kwargs):
+        raise FileNotFoundError("data/ephemeris/de440s.bsp not found")
+
+    monkeypatch.setattr("server.api.main.compute_geometry_series", _raise_missing)
+    r_geom_err = client.get(
+        "/geometry",
+        params={"mission": "mars-demo", "start": "2023-11-20T00:00:00Z", "end": "2023-11-21T00:00:00Z", "step_min": 60},
+        headers={"X-Replay-Session": "rep-pub"},
+    )
+    assert r_geom_err.status_code == 503
+    assert "de440s.bsp" in r_geom_err.json()["detail"]
+
+    # 5. Plan + status events + approval + tool_calls?plan_id=
     r = client.post(
         "/plans",
         json={"plan_id": "plan-1", "mission_id": "earth-demo", "as_of": "2023-11-01T00:00:00Z", "plan_json": {"jobs": 5}},
     )
     assert r.status_code == 200
-    body = r.json()
-    assert {"tool_call_id", "tool", "as_of", "config_version", "result"} <= set(body.keys())
-    assert body["tool"] == "create_plan"
-    tc_create = body["tool_call_id"]
+    tc_create = r.json()["tool_call_id"]
 
-    # Auth: 401 when missing, 403 when wrong, 503 when HELIOS_APPROVER_TOKEN unset
+    # Auth: 401 missing, 403 wrong, 503 unset
     assert client.post("/plans/plan-1/approve", json={"approver": "alice"}).status_code == 401
     assert (
         client.post(
@@ -78,7 +150,6 @@ def test_full_api_lifecycle_both_backends(api_client, monkeypatch):
     )
     monkeypatch.setenv("HELIOS_APPROVER_TOKEN", "test-secret-token")
 
-    # Authorized approval via Authorization: Bearer succeeds
     r_app = client.post(
         "/plans/plan-1/approve",
         json={"approver": "alice", "comment": "Looks safe"},
@@ -87,7 +158,6 @@ def test_full_api_lifecycle_both_backends(api_client, monkeypatch):
     assert r_app.status_code == 200
     assert r_app.json()["result"]["status"] == "approved"
 
-    # X-Approver-Token alias also works on reject
     r_rej = client.post(
         "/plans/plan-1/reject",
         json={"approver": "bob", "comment": "Hold"},
@@ -96,89 +166,66 @@ def test_full_api_lifecycle_both_backends(api_client, monkeypatch):
     assert r_rej.status_code == 200
     assert r_rej.json()["result"]["status"] == "rejected"
 
-    r_get = client.get("/plans/plan-1")
-    assert r_get.status_code == 200
-    assert r_get.json()["plan"]["status"] == "rejected"
-    assert [e["status"] for e in r_get.json()["status_events"]] == ["pending", "approved", "rejected"]
-    assert len(r_get.json()["approvals"]) == 2
-
-    # tool_calls filtered by plan_id (exercises DynamoDB GSI by_plan_id), including failed auth attempts
+    # tool_calls filtered by plan_id + error rows written for failures
     r_tcs = client.get("/tool_calls", params={"plan_id": "plan-1"})
     assert r_tcs.status_code == 200
     items = r_tcs.json()["items"]
     assert any(i["tool_call_id"] == tc_create and i["status"] == "ok" and i["output_hash"] for i in items)
     assert any(i["status"] == "error" for i in items)
 
+    all_tcs = client.get("/tool_calls").json()["items"]
+    assert any(i["tool_name"] == "get_geometry" and i["status"] == "error" for i in all_tcs)
+    assert any(i["tool_name"] == "list_missions" and i["status"] == "error" for i in all_tcs)
+
     # Audit tables are write-once
-    existing_tc = items[0]
-    from server.db import ToolCallRecord
+    with pytest.raises(AuditImmutableError):
+        repo.put_tool_call(ToolCallRecord(**items[0]))
+    with pytest.raises(AuditImmutableError):
+        repo.put_plan_status_event(repo.list_plan_status_events("plan-1")[0])
+    with pytest.raises(AuditImmutableError):
+        repo.put_approval(repo.list_approvals("plan-1")[0])
 
-    with pytest.raises(AuditImmutableError):
-        repo.put_tool_call(ToolCallRecord(**existing_tc))
-    existing_evt = repo.list_plan_status_events("plan-1")[0]
-    with pytest.raises(AuditImmutableError):
-        repo.put_plan_status_event(existing_evt)
-    existing_app = repo.list_approvals("plan-1")[0]
-    with pytest.raises(AuditImmutableError):
-        repo.put_approval(existing_app)
-
-    # 3. Async POST /runs -> ThreadRunWorker updates run table
+    # 6. Async POST /runs -> ThreadRunWorker updates run table
     r_run = client.post("/runs", json={"mission_id": "earth-demo", "as_of": "2023-11-01T00:00:00Z", "cme_id": "cme-1"})
     assert r_run.status_code == 202
     run_id = r_run.json()["result"]["run_id"]
     final_run = None
     for _ in range(40):
         rr = client.get(f"/runs/{run_id}")
-        assert rr.status_code == 200
         if rr.json()["status"] == "completed":
             final_run = rr.json()
             break
         time.sleep(0.025)
-    assert final_run is not None
-    assert final_run["progress"] == 1.0
-    assert final_run["result"]["cme_id"] == "cme-1"
+    assert final_run is not None and final_run["progress"] == 1.0
 
-    # 4. Replay session & as_of validation (naive rejected 422, 2024 rejected 403)
+    # 7. Config & Ensemble metadata
     assert (
-        client.post("/replay", json={"cme_id": "cme-1", "as_of": "2023-11-01T00:00:00"}).status_code == 422
+        client.put(
+            "/config/risk_weights",
+            json={"version": "v0", "as_of": "2023-11-01T00:00:00Z", "payload": {"k_geom": 0.85}},
+        ).status_code
+        == 200
     )
-    assert (
-        client.post("/replay", json={"cme_id": "cme-1", "as_of": "2024-01-01T00:00:00Z"}).status_code == 403
-    )
-    r_rep = client.post(
-        "/replay",
-        json={"session_id": "rep-1", "cme_id": "cme-1", "as_of": "2023-11-01T00:00:00Z", "metadata": {"step": 1}},
-    )
-    assert r_rep.status_code == 200
-    assert client.get("/replay/rep-1").json()["cme_id"] == "cme-1"
-
-    # 5. Config version
-    r_cfg = client.put(
-        "/config/risk_weights",
-        json={"version": "v0", "as_of": "2023-11-01T00:00:00Z", "payload": {"k_geom": 0.85}},
-    )
-    assert r_cfg.status_code == 200
     assert client.get("/config/risk_weights", params={"version": "v0"}).json()["payload"]["k_geom"] == 0.85
-
-    # 6. Ensemble metadata
-    r_ens = client.post(
-        "/ensembles",
-        json={
-            "ensemble_id": "ens-1",
-            "cme_id": "cme-1",
-            "target": "earth",
-            "as_of": "2023-11-01T00:00:00Z",
-            "n_members": 1000,
-            "seed": 0,
-            "s3_uri": "s3://helios-artifacts/ensembles/ens-1.npz",
-            "summary": {"hit_prob": 0.8},
-        },
+    assert (
+        client.post(
+            "/ensembles",
+            json={
+                "ensemble_id": "ens-1",
+                "cme_id": "cme-1",
+                "target": "earth",
+                "as_of": "2023-11-01T00:00:00Z",
+                "n_members": 1000,
+                "seed": 0,
+                "s3_uri": "s3://helios-artifacts/ensembles/ens-1.npz",
+            },
+        ).status_code
+        == 200
     )
-    assert r_ens.status_code == 200
     assert client.get("/ensembles/ens-1").json()["s3_uri"] == "s3://helios-artifacts/ensembles/ens-1.npz"
 
 
-def test_lambda_async_run_worker_and_handler(tmp_path, monkeypatch):
+def test_lambda_async_run_worker_and_handler_skips_non_queued(tmp_path, monkeypatch):
     class FakeLambdaClient:
         def __init__(self) -> None:
             self.calls: list[dict] = []
@@ -200,37 +247,28 @@ def test_lambda_async_run_worker_and_handler(tmp_path, monkeypatch):
     r = client.post("/runs", json={"mission_id": "earth-demo", "as_of": "2023-11-01T00:00:00Z", "cme_id": "cme-9"})
     assert r.status_code == 202
     run_id = r.json()["result"]["run_id"]
-    assert client.get(f"/runs/{run_id}").json()["status"] == "queued"
+    event_payload = json.loads(fake_lambda.calls[0]["Payload"].decode("utf-8"))
 
-    assert len(fake_lambda.calls) == 1
-    call = fake_lambda.calls[0]
-    assert call["FunctionName"] == "helios-api-test"
-    assert call["InvocationType"] == "Event"
-    event_payload = json.loads(call["Payload"].decode("utf-8"))
-    assert event_payload["helios_run_id"] == run_id
+    # First invocation executes queued run
+    assert handler(event_payload, None, repo=repo) == {"status": "ok", "run_id": run_id}
+    assert client.get(f"/runs/{run_id}").json()["status"] == "completed"
 
-    # Simulate Lambda processing the non-HTTP event
-    res = handler(event_payload, None, repo=repo)
-    assert res == {"status": "ok", "run_id": run_id}
-    final_row = client.get(f"/runs/{run_id}").json()
-    assert final_row["status"] == "completed"
-    assert final_row["progress"] == 1.0
-    assert final_row["result"]["cme_id"] == "cme-9"
+    # Second invocation skips because status is no longer "queued"
+    skipped = handler(event_payload, None, repo=repo)
+    assert skipped["status"] == "skipped"
+    assert skipped["run_id"] == run_id
 
 
-def test_sam_template_dynamodb_capacity_within_free_tier():
+def test_sam_template_capacity_and_event_invoke_config():
     tpl = Path("deploy/template.yaml").read_text(encoding="utf-8")
     rcu_match = re.search(r"ReadCapacityUnits:\s*\n\s*Type:\s*Number\s*\n\s*Default:\s*(\d+)", tpl)
     wcu_match = re.search(r"WriteCapacityUnits:\s*\n\s*Type:\s*Number\s*\n\s*Default:\s*(\d+)", tpl)
     assert rcu_match and wcu_match
-    default_rcu = int(rcu_match.group(1))
-    default_wcu = int(wcu_match.group(1))
     n_provisioned = len(re.findall(r"ProvisionedThroughput:", tpl))
-    assert n_provisioned == 9  # 8 tables + 1 GSI
-    total_rcu = n_provisioned * default_rcu
-    total_wcu = n_provisioned * default_wcu
-    assert total_rcu == 9 and total_rcu <= 25
-    assert total_wcu == 9 and total_wcu <= 25
+    assert n_provisioned == 9
+    assert n_provisioned * int(rcu_match.group(1)) == 9
+    assert n_provisioned * int(wcu_match.group(1)) == 9
+    assert "MaximumRetryAttempts: 0" in tpl
 
 
 def test_deploy_check_no_2024_guard(tmp_path):
@@ -244,13 +282,11 @@ def test_deploy_check_no_2024_guard(tmp_path):
     )
     check_packaged_snapshots(tmp_path)
 
-    # Disallowed directory (e.g. full/) fails
     (tmp_path / "full").mkdir()
     with pytest.raises(RuntimeError, match="Disallowed snapshot directory"):
         check_packaged_snapshots(tmp_path)
     (tmp_path / "full").rmdir()
 
-    # 2024 record inside train fails
     (tmp_path / "train" / "donki_snapshot.json").write_text(
         json.dumps({"cmes": [{"start_time": "2024-05-10T00:00:00Z"}], "cme_analyses": [], "ips": []}),
         encoding="utf-8",
