@@ -22,6 +22,8 @@ class ToolCallRecord(BaseModel):
     as_of: str
     inputs: dict[str, Any] = Field(default_factory=dict)
     outputs: dict[str, Any] = Field(default_factory=dict)
+    output_hash: str = ""
+    status: str = "ok"
     duration_ms: float = 0.0
     created_at: str = Field(default_factory=utc_now_iso)
 

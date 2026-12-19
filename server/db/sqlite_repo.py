@@ -41,6 +41,8 @@ class SQLiteRepository:
                     as_of TEXT NOT NULL,
                     inputs_json TEXT NOT NULL,
                     outputs_json TEXT NOT NULL,
+                    output_hash TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'ok',
                     duration_ms REAL NOT NULL,
                     created_at TEXT NOT NULL
                 );
@@ -128,8 +130,8 @@ class SQLiteRepository:
                 self._conn.execute(
                     """
                     INSERT INTO tool_call
-                    (tool_call_id, plan_id, tool_name, as_of, inputs_json, outputs_json, duration_ms, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (tool_call_id, plan_id, tool_name, as_of, inputs_json, outputs_json, output_hash, status, duration_ms, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         record.tool_call_id,
@@ -138,6 +140,8 @@ class SQLiteRepository:
                         record.as_of,
                         json.dumps(record.inputs),
                         json.dumps(record.outputs),
+                        record.output_hash,
+                        record.status,
                         record.duration_ms,
                         record.created_at,
                     ),
@@ -162,6 +166,8 @@ class SQLiteRepository:
                 as_of=r["as_of"],
                 inputs=json.loads(r["inputs_json"]),
                 outputs=json.loads(r["outputs_json"]),
+                output_hash=r["output_hash"],
+                status=r["status"],
                 duration_ms=float(r["duration_ms"]),
                 created_at=r["created_at"],
             )

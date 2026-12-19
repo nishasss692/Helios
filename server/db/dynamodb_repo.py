@@ -20,7 +20,7 @@ from .repository import (
     ToolCallRecord,
 )
 
-PROVISIONED_THROUGHPUT = {"ReadCapacityUnits": 5, "WriteCapacityUnits": 5}
+PROVISIONED_THROUGHPUT = {"ReadCapacityUnits": 1, "WriteCapacityUnits": 1}
 
 
 def _to_ddb(val: Any) -> Any:

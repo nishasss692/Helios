@@ -1,11 +1,17 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: HELIOS API + DynamoDB (5 RCU/5 WCU) + S3 + SSM + 7d Logs + Budget Alarm
+Description: HELIOS API + DynamoDB (1 RCU/1 WCU) + S3 + SSM + 7d Logs + Budget Alarm
 
 Parameters:
   TablePrefix:
     Type: String
     Default: helios_
+  ReadCapacityUnits:
+    Type: Number
+    Default: 1
+  WriteCapacityUnits:
+    Type: Number
+    Default: 1
   ApproverTokenValue:
     Type: String
     NoEcho: true
@@ -65,7 +71,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}tool_call
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: tool_call_id, AttributeType: S }
         - { AttributeName: plan_id, AttributeType: S }
@@ -78,14 +84,14 @@ Resources:
             - { AttributeName: plan_id, KeyType: HASH }
             - { AttributeName: created_at, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
-          ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+          ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
 
   PlanTable:
     Type: AWS::DynamoDB::Table
     Properties:
       TableName: !Sub ${TablePrefix}plan
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: plan_id, AttributeType: S }
       KeySchema:
@@ -96,7 +102,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}plan_status_event
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: plan_id, AttributeType: S }
         - { AttributeName: event_ts_id, AttributeType: S }
@@ -109,7 +115,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}approval
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: plan_id, AttributeType: S }
         - { AttributeName: approval_id, AttributeType: S }
@@ -122,7 +128,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}replay_session
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: session_id, AttributeType: S }
       KeySchema:
@@ -133,7 +139,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}config_version
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: config_name, AttributeType: S }
         - { AttributeName: version, AttributeType: S }
@@ -146,7 +152,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}run
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: run_id, AttributeType: S }
       KeySchema:
@@ -157,7 +163,7 @@ Resources:
     Properties:
       TableName: !Sub ${TablePrefix}ensemble_metadata
       BillingMode: PROVISIONED
-      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
       AttributeDefinitions:
         - { AttributeName: ensemble_id, AttributeType: S }
       KeySchema:
@@ -177,6 +183,8 @@ Resources:
           HELIOS_DB_BACKEND: dynamodb
           HELIOS_DDB_PREFIX: !Ref TablePrefix
           HELIOS_S3_BUCKET: !Ref HeliosArtifactsBucket
+          HELIOS_RUN_WORKER: lambda
+          HELIOS_LAMBDA_FUNCTION_NAME: !Sub ${AWS::StackName}-api
           HELIOS_APPROVER_TOKEN: !Sub '{{resolve:ssm:${ApproverTokenParam}}}'
       Events:
         ApiProxy:
@@ -213,6 +221,10 @@ Resources:
                 - !Sub ${ToolCallTable.Arn}/index/by_plan_id
                 - !GetAtt PlanStatusEventTable.Arn
                 - !GetAtt ApprovalTable.Arn
+            - Effect: Allow
+              Action:
+                - lambda:InvokeFunction
+              Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-api
             - Effect: Deny
               Action:
                 - dynamodb:UpdateItem
