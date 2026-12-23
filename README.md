@@ -44,6 +44,7 @@ Example API call sequence (with `X-Replay-Session` header):
 - Network-blocking test fixture that enforces the offline rule
 - Backend-agnostic `HeliosRepository` (`server/db/`) with `SQLiteRepository` and `DynamoDBRepository` (`HELIOS_DB_BACKEND=sqlite|dynamodb`), write-once audit tables (`tool_call`, `plan_status_event`, `approval`), and `by_plan_id` GSI
 - Audited FastAPI tool layer (`server/api/`) with `{tool_call_id, tool, as_of, config_version, result}` envelope, UTC `as_of` validation (blocking 2024+), `Authorization: Bearer` / `X-Approver-Token` approval gate, and async `POST /runs` (`HELIOS_RUN_WORKER=thread|lambda`)
+- Deterministic agent crew (`server/agents/`): `Trigger -> Watcher -> Forecaster -> Planner -> RedTeam -> Verifier -> Briefer -> AwaitApproval` (max 3 revision loops). Red Team classifies each failing `(job, storm scenario)` as `AVOIDABLE` (a passing window exists before deadline) or `UNAVOIDABLE` (no passing window exists; computes smallest whole-hour deadline extension up to 48h). After revision loops, any avoidable failure escalates to `needs_human` (still producing a provenance-checked brief); only unavoidable failures proceed to `awaiting_approval` with `plan.accepted_risks`. Approving a plan with `accepted_risks` via `POST /plans/{id}/approve` requires `acknowledged_risk_ids` containing every accepted risk ID (otherwise HTTP 422), while rejection requires no acknowledgement.
 - AWS SAM deployment stack (`deploy/template.yaml`, `deploy/Dockerfile`, `deploy/check_no_2024.py`, `deploy/README.md`) with 1 RCU / 1 WCU DynamoDB tables (9 RCU / 9 WCU total), S3 artifacts bucket, SSM approver token, 7-day CloudWatch log retention, budget alarm, and build-time 2024 data guard
 - CI (ruff + pytest + frontend build), PR template, CODEOWNERS
 
@@ -52,14 +53,18 @@ Real data. Build it with `make snapshot` (Person A). Nothing in `data/snapshots/
 
 Product spec: keep the PRD in `docs/` (export the PRD doc as PDF to `docs/HELIOS_PRD.pdf`).
 
-## Results (Protocol v1.4 — TRAIN 2022–2023; 2024 pending single `--final` run)
+## Results (Validation 2022–2023 only; Protocol v1.4)
 
-### Claims supported on 2022–2023 TRAIN (synthetic queues)
+No 2024 test-split result exists unless `docs/results/final_2024.txt` is committed.
+
+### Validation results on 2022–2023 TRAIN (synthetic queues)
 - Under `benchmark-protocol-v1.4`, HELIOS improves `on_time_utility` over both Naive (`+37.43 [+3.0, +70.7]` in 2022; `+33.96 [+9.9, +57.4]` in 2023) and Rule-based (`m=3h`), capturing `51.1%` (2022) and `59.2%` (2023) of the Oracle–Naive gap on `hits + clean false alarms`.
 - Replanning after STEREO-A shock assimilation (`latency` / `idealized` modes) yields additional paired `on_time_utility` gains over static HELIOS on 2023.
 
 ### Known limitations & non-claims
-- **Shared disturbance duration:** Planner and truth mask both use `disturbance_duration_h = 24h` by default; cross-matrix sensitivity `{12, 24, 36}h` is reported explicitly.
-- **In-sample priors:** `priors-v1.1` (`config/dbm_priors_v1_1.json`) was fit/inflated on 2022–2023 TRAIN; 2024 is the only out-of-sample test year.
+- **Synthetic jobs:** Job queues are synthetic arrival-straddling schedules (`core/benchmarks/jobs_generator.py`), not real spacecraft telemetry.
+- **Truth is a model:** Ground truth is a 24h post-IPS degradation mask (`core/benchmarks/truth.py`) plus geometry occlusion/moratoria.
+- **Shared disturbance-duration assumption:** Planner and truth mask both use `disturbance_duration_h = 24h` by default; cross-matrix sensitivity `{12, 24, 36}h` is reported explicitly.
+- **In-sample calibration on 2022–2023:** `priors-v1.1` (`config/dbm_priors_v1_1.json`) was fit/inflated on 2022–2023 TRAIN; 2024 is the only out-of-sample test year.
 - **No demonstrated critical-command safety gain:** Paired `HELIOS - Naive` critical-command exposure is statistically indistinguishable from zero (`+0.029h` in 2022, `0.000h` in 2023).
-- **Synthetic job queues & model-based truth:** Job queues are synthetic arrival-straddling schedules (`core/benchmarks/jobs_generator.py`) and truth is a 24h post-IPS degradation mask (`core/benchmarks/truth.py`), not spacecraft telemetry.
+- **DONKI publication lag removes most upstream observations in `published` mode:** In real-time `published` mode (`IPS.submission_time <= as_of`), most STEREO-A shocks are published days after Earth arrival.

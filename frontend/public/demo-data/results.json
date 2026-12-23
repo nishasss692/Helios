@@ -1,0 +1,12 @@
+{
+  "has_final_2024": false,
+  "message": "No final 2024 test-split result file exists in docs/results/; validation 2022-2023 only.",
+  "files": [],
+  "limitations": [
+    "Synthetic jobs: arrival-straddling schedules (core/benchmarks/jobs_generator.py), not real spacecraft telemetry.",
+    "Model-based truth: ground truth is a 24 h post-IPS degradation mask plus geometry occlusion/moratoria.",
+    "Shared duration assumption: planner and truth share the 24 h disturbance-duration assumption.",
+    "In-sample calibration: priors and heuristics are calibrated on 2022-2023 TRAIN data.",
+    "Validation years only: no 2024 test-split result is reported unless a final 2024 file is committed in docs/results/."
+  ]
+}

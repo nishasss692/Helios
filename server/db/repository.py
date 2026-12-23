@@ -53,6 +53,7 @@ class ApprovalRecord(BaseModel):
     decision: str
     approver: str
     comment: str = ""
+    acknowledged_risk_ids: list[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
 
 

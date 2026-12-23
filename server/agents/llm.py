@@ -112,11 +112,45 @@ class RuleLLM:
         if schema is BriefDraft:
             ens_tc = data["ensemble_tc_id"]
             plan_tc = data["plan_tc_id"]
+            rt_tc = data["redteam_tc_id"]
+            ver_tc = data["verifier_tc_id"]
+            cmes_tc = data["cmes_tc_id"]
+            assim_tc = data.get("assim_tc_id")
+            n_jobs = int(data.get("n_jobs", 0))
+            revised_word = "yes" if data.get("plan_revised") else "no"
+            assim_word = "yes" if assim_tc else "no"
+            final_status = data.get("final_status", "awaiting_approval")
+            ess_token = f"{{{{{assim_tc}.result.ess_before}}}}" if assim_tc else "none"
+            job_lines = [
+                f"- Job {{{{{plan_tc}.result.schedule_plan.assignments.{i}.job_id}}}}: "
+                f"action={{{{{plan_tc}.result.schedule_plan.assignments.{i}.action}}}}, "
+                f"window={{{{{plan_tc}.result.schedule_plan.assignments.{i}.window_start}}}}.."
+                f"{{{{{plan_tc}.result.schedule_plan.assignments.{i}.window_end}}}}, "
+                f"loss={{{{{plan_tc}.result.schedule_plan.assignments.{i}.loss_prob}}}}"
+                for i in range(n_jobs)
+            ]
+            if final_status == "needs_human":
+                risk_section = (
+                    f"Avoidable failures: {{{{{rt_tc}.result.avoidable_summary}}}}; "
+                    "revisions exhausted without resolving avoidable failures or verifier violations.\n"
+                )
+            else:
+                risk_section = f"Accepted risks: {{{{{rt_tc}.result.accepted_summary}}}}.\n"
             brief = (
-                f"Operator Brief: Ensemble {{{{{ens_tc}.result.ensemble.ensemble_id}}}} "
-                f"(hit_prob={{{{{ens_tc}.result.ensemble.hit_prob}}}}) fed plan "
-                f"{{{{{plan_tc}.result.plan.plan_id}}}} (status={{{{{plan_tc}.result.plan.status}}}}). "
-                "Human approval is required before execution."
+                f"Decision summary: status={final_status}, "
+                f"plan={{{{{plan_tc}.result.plan.plan_id}}}} "
+                f"(plan_status={{{{{plan_tc}.result.plan.status}}}}, ensemble={{{{{ens_tc}.result.ensemble.ensemble_id}}}}, "
+                f"hit_prob={{{{{ens_tc}.result.ensemble.hit_prob}}}}).\n"
+                "Jobs:\n"
+                + ("\n".join(job_lines) if job_lines else "- none")
+                + f"\nRed Team: passed={{{{{rt_tc}.result.passed}}}}, "
+                f"failures={{{{{rt_tc}.result.failures_summary}}}}, revised={revised_word}.\n"
+                + risk_section
+                + f"Verifier: passed={{{{{ver_tc}.result.passed}}}}, violations={{{{{ver_tc}.result.violations}}}}.\n"
+                f"Observation: obs_mode={{{{{cmes_tc}.result.obs_mode}}}}, assimilated={assim_word}, "
+                f"ess_before={ess_token}.\n"
+                "What would change this plan: a usable upstream shock observation under the active obs_mode, "
+                "a later as_of, or updated job queue deadlines."
             )
             return schema.model_validate({"brief": brief})
         raise LLMEscalationError(f"RuleLLM has no rule for schema {schema.__name__}")

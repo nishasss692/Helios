@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -23,6 +24,7 @@ from core.contracts import JobQueueConstraints, SchedulePlan
 from core.contracts.common import CONTRACT_VERSION
 from core.ingestion.loader import _load_unfiltered_dataset, load_dataset
 from core.ingestion.normalize import CMEAnalysis
+from core.physics.dbm import AU_KM, position_km
 from core.physics.ensemble import assimilate_shock, dedupe_analyses, run_cme_ensemble
 from core.physics.geometry import GeometryConfig, compute_geometry_series, earth_link_geometry
 from core.risk_scheduler import EnsembleRiskInput, RiskConfig, compute_hourly_risk, schedule_jobs
@@ -160,6 +162,7 @@ class CreatePlanRequest(BaseModel):
 class ApprovalRequest(BaseModel):
     approver: str = "operator"
     comment: str = ""
+    acknowledged_risk_ids: list[str] = Field(default_factory=list)
 
 
 class CreateRunRequest(BaseModel):
@@ -183,6 +186,10 @@ class CreateReplayRequest(BaseModel):
 
 class StepReplayRequest(BaseModel):
     hours: float
+
+
+class SeekReplayRequest(BaseModel):
+    clock: str
 
 
 class PutConfigRequest(BaseModel):
@@ -554,6 +561,127 @@ def create_app(
         _repo().put_ensemble_metadata(rec)
         return resolved_as_of, {"ensemble": summary.model_dump(mode="json"), "cached": False}, {"config_version": ens_cfg.config_version}
 
+    @application.get("/ensembles/{ensemble_id}/track")
+    @audited_tool("get_ensemble_track")
+    def get_ensemble_track(
+        ensemble_id: str,
+        step_h: float = Query(default=2.0, gt=0.0, le=24.0),
+        as_of: str | None = Query(default=None),
+        x_replay_session: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        resolved_as_of, _ = _resolve_as_of_and_session(as_of, x_replay_session)
+        meta = _repo().get_ensemble_metadata(ensemble_id)
+        if meta is None:
+            raise HTTPException(status_code=404, detail=f"Ensemble {ensemble_id!r} not found.")
+        arrays = load_npz_arrays(meta.local_path, meta.s3_uri, ensemble_id)
+        analysis = CMEAnalysis.model_validate(meta.summary["analysis"])
+        t_ref = analysis.time21_5
+        if t_ref is None:
+            raise HTTPException(status_code=422, detail="Ensemble analysis missing time21_5.")
+        t_ref = t_ref.astimezone(timezone.utc)
+        v0 = arrays["v0"]
+        w = arrays["w"]
+        gamma = arrays["gamma"]
+        arrival_h = arrays["arrival_hours"]
+        max_h = float(np.nanpercentile(arrival_h, 95))
+        max_h = min(max(max_h, step_h), 240.0)
+        n_steps = int(max_h // step_h) + 1
+        track: list[dict[str, Any]] = []
+        for k in range(n_steps + 1):
+            t_h = min(k * step_h, max_h)
+            r_au = position_km(t_h * 3600.0, v0, w, gamma) / AU_KM
+            track.append(
+                {
+                    "t_h": round(t_h, 4),
+                    "time": (t_ref + timedelta(hours=t_h)).isoformat(),
+                    "r_p05_au": round(float(np.percentile(r_au, 5)), 5),
+                    "r_p50_au": round(float(np.percentile(r_au, 50)), 5),
+                    "r_p95_au": round(float(np.percentile(r_au, 95)), 5),
+                }
+            )
+            if t_h >= max_h:
+                break
+        return (
+            resolved_as_of,
+            {
+                "ensemble_id": ensemble_id,
+                "cme_id": meta.cme_id,
+                "target": meta.target,
+                "launch_time": t_ref.isoformat(),
+                "direction": {
+                    "lon_deg": analysis.longitude,
+                    "lat_deg": analysis.latitude,
+                    "half_angle_deg": analysis.half_angle,
+                },
+                "step_h": step_h,
+                "track": track,
+            },
+            {},
+        )
+
+    @application.get("/ensembles/{ensemble_id}/points")
+    @audited_tool("get_ensemble_points")
+    def get_ensemble_points(
+        ensemble_id: str,
+        n: int = Query(default=500, ge=1, le=5000),
+        as_of: str | None = Query(default=None),
+        x_replay_session: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        resolved_as_of, _ = _resolve_as_of_and_session(as_of, x_replay_session)
+        meta = _repo().get_ensemble_metadata(ensemble_id)
+        if meta is None:
+            raise HTTPException(status_code=404, detail=f"Ensemble {ensemble_id!r} not found.")
+        arrays = load_npz_arrays(meta.local_path, meta.s3_uri, ensemble_id)
+        analysis = CMEAnalysis.model_validate(meta.summary["analysis"])
+        t_ref = analysis.time21_5
+        if t_ref is None:
+            raise HTTPException(status_code=422, detail="Ensemble analysis missing time21_5.")
+        t_ref = t_ref.astimezone(timezone.utc)
+        total = int(len(arrays["v0"]))
+        count = min(n, total)
+        idx = np.linspace(0, total - 1, count, dtype=int)
+        points = []
+        for i in idx:
+            ii = int(i)
+            arr_h = float(arrays["arrival_hours"][ii])
+            points.append(
+                {
+                    "index": ii,
+                    "arrival_hours": round(arr_h, 4),
+                    "arrival_time": (t_ref + timedelta(hours=arr_h)).isoformat(),
+                    "arrival_speed_kms": round(float(arrays["arrival_speed_kms"][ii]), 2),
+                    "v0_kms": round(float(arrays["v0"][ii]), 2),
+                    "w_kms": round(float(arrays["w"][ii]), 2),
+                    "gamma_1_per_km": float(arrays["gamma"][ii]),
+                    "cme_lon_deg": round(
+                        float(arrays["cme_lon_deg"][ii]) if "cme_lon_deg" in arrays else float(analysis.longitude or 0.0),
+                        2,
+                    ),
+                    "cme_lat_deg": round(
+                        float(arrays["cme_lat_deg"][ii]) if "cme_lat_deg" in arrays else float(analysis.latitude or 0.0),
+                        2,
+                    ),
+                    "half_angle_deg": round(
+                        float(arrays["half_angle_deg"][ii])
+                        if "half_angle_deg" in arrays
+                        else float(analysis.half_angle or 0.0),
+                        2,
+                    ),
+                    "is_hit": bool(arrays["is_hit"][ii]) if "is_hit" in arrays else True,
+                    "is_flank": bool(arrays["is_flank"][ii]) if "is_flank" in arrays else False,
+                }
+            )
+        return (
+            resolved_as_of,
+            {
+                "ensemble_id": ensemble_id,
+                "count": len(points),
+                "total_members": total,
+                "points": points,
+            },
+            {},
+        )
+
     @application.post("/ensembles/{ensemble_id}/assimilate")
     @audited_tool("assimilate_ensemble")
     def assimilate_ensemble(
@@ -876,6 +1004,16 @@ def create_app(
         plan = _repo().get_plan(plan_id)
         if plan is None:
             raise HTTPException(status_code=404, detail="Plan not found")
+        accepted_risks = plan.plan_json.get("accepted_risks") or []
+        if decision == "approved" and accepted_risks:
+            required_ids = {str(r["id"]) for r in accepted_risks}
+            provided_ids = {str(x) for x in req.acknowledged_risk_ids}
+            missing = sorted(required_ids - provided_ids)
+            if missing:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Must acknowledge all accepted_risks before approval; missing={missing}",
+                )
         now = utc_now_iso()
         appr = ApprovalRecord(
             approval_id=_new_id("appr"),
@@ -883,6 +1021,7 @@ def create_app(
             decision=decision,
             approver=req.approver,
             comment=req.comment,
+            acknowledged_risk_ids=list(req.acknowledged_risk_ids),
             created_at=now,
         )
         _repo().put_approval(appr)
@@ -899,7 +1038,11 @@ def create_app(
             )
         )
         _repo().update_plan_status(plan_id, status=decision, updated_at=now)
-        return plan.as_of, {"approval": appr.model_dump(), "status": decision}, {"plan_id": plan_id}
+        return (
+            plan.as_of,
+            {"approval": appr.model_dump(), "status": decision, "acknowledged_risk_ids": appr.acknowledged_risk_ids},
+            {"plan_id": plan_id},
+        )
 
     @application.post("/plans/{plan_id}/approve")
     @audited_tool("plan_approved", plan_id_fn=lambda kw: kw.get("plan_id"))
@@ -1021,6 +1164,48 @@ def create_app(
         updated = rec.model_copy(update={"as_of": next_iso})
         _repo().put_replay_session(updated)
         return next_iso, {"session_id": session_id, "as_of": next_iso, "replay_session": updated.model_dump()}, {}
+
+    @application.post("/replay/{session_id}/seek")
+    @audited_tool("seek_replay")
+    def seek_replay(session_id: str, req: SeekReplayRequest) -> dict[str, Any]:
+        rec = _repo().get_replay_session(session_id)
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Replay session not found")
+        next_iso = parse_utc_as_of(req.clock)
+        updated = rec.model_copy(update={"as_of": next_iso})
+        _repo().put_replay_session(updated)
+        return next_iso, {"session_id": session_id, "as_of": next_iso, "replay_session": updated.model_dump()}, {}
+
+    @application.get("/results")
+    def get_results() -> dict[str, Any]:
+        results_dir = Path("docs/results")
+        entries: list[dict[str, Any]] = []
+        has_final_2024 = False
+        if results_dir.exists():
+            for p in sorted(results_dir.iterdir()):
+                if p.suffix.lower() not in (".json", ".md") or not p.is_file():
+                    continue
+                if "2024" in p.name:
+                    has_final_2024 = True
+                raw = p.read_text(encoding="utf-8")
+                parsed: Any = json.loads(raw) if p.suffix.lower() == ".json" else raw
+                entries.append({"filename": p.name, "format": p.suffix.lstrip(".").lower(), "content": parsed})
+        return {
+            "has_final_2024": has_final_2024,
+            "message": (
+                "Final 2024 test-split results present."
+                if has_final_2024
+                else "No final 2024 test-split result file exists in docs/results/; validation 2022-2023 only."
+            ),
+            "files": entries,
+            "limitations": [
+                "Synthetic jobs: arrival-straddling schedules (core/benchmarks/jobs_generator.py), not real spacecraft telemetry.",
+                "Model-based truth: ground truth is a 24 h post-IPS degradation mask plus geometry occlusion/moratoria.",
+                "Shared duration assumption: planner and truth share the 24 h disturbance-duration assumption.",
+                "In-sample calibration: priors and heuristics are calibrated on 2022-2023 TRAIN data.",
+                "Validation years only: no 2024 test-split result is reported unless a final 2024 file is committed in docs/results/.",
+            ],
+        }
 
     @application.put("/config/{config_name}")
     @audited_tool("put_config")

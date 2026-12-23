@@ -72,4 +72,13 @@ class ToolRegistry(Protocol):
         plan_id: str,
         ensemble_ids: list[str],
         as_of: str,
+        queue: dict[str, Any] | None = None,
+        frozen_plan_id: str | None = None,
+        extension_cap_h: int = 48,
+    ) -> dict[str, Any]: ...
+
+    def attach_accepted_risks(
+        self,
+        plan_id: str,
+        accepted_risks: list[dict[str, Any]],
     ) -> dict[str, Any]: ...

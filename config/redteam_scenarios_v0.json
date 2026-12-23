@@ -9,6 +9,7 @@
   "scenarios": [
     {
       "id": "early_arrival",
+      "role": "storm_gate",
       "description": "Shock arrives at ensemble_median + early_arrival_shift_h (-14.81h, 2022 p05 residual)",
       "kind": "shift_from_median",
       "shift_h": -14.81,
@@ -16,12 +17,14 @@
     },
     {
       "id": "earliest_ensemble_member",
+      "role": "storm_gate",
       "description": "Shock arrives at the earliest hit member arrival time (or p05 if hit_prob=0)",
       "kind": "earliest_member",
       "duration_h": 24.0
     },
     {
       "id": "faster_cme_20pct",
+      "role": "storm_gate",
       "description": "CME speed +20% (transit time scaled by 1/1.20)",
       "kind": "speed_scale",
       "speed_multiplier": 1.2,
@@ -29,17 +32,20 @@
     },
     {
       "id": "no_observation",
+      "role": "storm_gate",
       "description": "No shock observation available; wide 36h uncertainty window centered on median",
       "kind": "centered_window",
       "duration_h": 36.0
     },
     {
       "id": "station_outage_busiest_window",
-      "description": "Ground station outage during the busiest scheduled hour(s) of the candidate plan",
+      "role": "resilience",
+      "description": "Resilience check: does an alternative feasible window exist outside the busiest scheduled hour?",
       "kind": "busiest_station_outage"
     },
     {
       "id": "disturbance_36h",
+      "role": "storm_gate",
       "description": "True disturbance lasts 36h while the plan assumed 24h",
       "kind": "shift_from_median",
       "shift_h": 0.0,

@@ -75,6 +75,7 @@ class SQLiteRepository:
                     decision TEXT NOT NULL,
                     approver TEXT NOT NULL,
                     comment TEXT NOT NULL,
+                    acknowledged_risk_ids_json TEXT NOT NULL DEFAULT '[]',
                     created_at TEXT NOT NULL,
                     PRIMARY KEY (plan_id, approval_id)
                 );
@@ -289,10 +290,18 @@ class SQLiteRepository:
             try:
                 self._conn.execute(
                     """
-                    INSERT INTO approval (approval_id, plan_id, decision, approver, comment, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO approval (approval_id, plan_id, decision, approver, comment, acknowledged_risk_ids_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (record.approval_id, record.plan_id, record.decision, record.approver, record.comment, record.created_at),
+                    (
+                        record.approval_id,
+                        record.plan_id,
+                        record.decision,
+                        record.approver,
+                        record.comment,
+                        json.dumps(record.acknowledged_risk_ids),
+                        record.created_at,
+                    ),
                 )
                 self._conn.commit()
             except sqlite3.IntegrityError as exc:
@@ -310,6 +319,7 @@ class SQLiteRepository:
                 decision=r["decision"],
                 approver=r["approver"],
                 comment=r["comment"],
+                acknowledged_risk_ids=json.loads(r["acknowledged_risk_ids_json"]),
                 created_at=r["created_at"],
             )
             for r in rows

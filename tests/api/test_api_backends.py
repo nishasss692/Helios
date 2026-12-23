@@ -353,3 +353,84 @@ def test_deploy_check_no_2024_guard(tmp_path):
     )
     with pytest.raises(RuntimeError, match="2024 record detected"):
         check_packaged_snapshots(tmp_path)
+
+
+def test_replay_seek_and_2024_guard(api_client):
+    client, _ = api_client
+    r_rep = client.post(
+        "/replay",
+        json={
+            "cme_id": "2023-11-22T21:36:00-CME-001",
+            "start_clock": "2023-11-23T19:00:00Z",
+            "obs_mode": "latency",
+            "obs_latency_h": 2.0,
+        },
+    )
+    assert r_rep.status_code == 200
+    sid = r_rep.json()["result"]["session_id"]
+
+    r_seek = client.post(f"/replay/{sid}/seek", json={"clock": "2023-11-25T06:30:00Z"})
+    assert r_seek.status_code == 200
+    assert r_seek.json()["result"]["as_of"].startswith("2023-11-25T06:30:00")
+
+    r_2024 = client.post(f"/replay/{sid}/seek", json={"clock": "2024-05-10T00:00:00Z"})
+    assert r_2024.status_code == 403
+
+    r_naive = client.post(f"/replay/{sid}/seek", json={"clock": "2023-11-25T06:30:00"})
+    assert r_naive.status_code == 422
+
+
+def test_results_endpoint_no_2024(api_client):
+    client, _ = api_client
+    res = client.get("/results")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["has_final_2024"] is False
+    assert "No final 2024" in body["message"]
+    assert len(body["limitations"]) >= 4
+
+
+def test_ensemble_track_and_points_day1(api_client, monkeypatch):
+    from pathlib import Path
+
+    if not Path("data/ephemeris/de440s.bsp").exists():
+        pytest.skip("data/ephemeris/de440s.bsp missing")
+    client, _ = api_client
+    monkeypatch.setenv("HELIOS_SNAPSHOT_DIR", "data/snapshots/day1")
+    monkeypatch.setenv("HELIOS_SNAPSHOT_FILENAME", "day1_fixture.json")
+
+    r_ens = client.post(
+        "/ensembles",
+        json={
+            "cme_id": "2023-11-22T21:36:00-CME-001",
+            "target": "earth",
+            "n": 500,
+            "seed": 0,
+            "as_of": "2023-11-23T19:00:00Z",
+        },
+    )
+    assert r_ens.status_code == 200
+    ens_id = r_ens.json()["result"]["ensemble"]["ensemble_id"]
+
+    r_track = client.get(
+        f"/ensembles/{ens_id}/track",
+        params={"step_h": 6.0, "as_of": "2023-11-23T19:00:00Z"},
+    )
+    assert r_track.status_code == 200
+    tr = r_track.json()["result"]
+    assert tr["launch_time"]
+    assert "lon_deg" in tr["direction"]
+    assert len(tr["track"]) >= 2
+    for row in tr["track"]:
+        assert row["r_p05_au"] <= row["r_p50_au"] <= row["r_p95_au"]
+
+    r_pts = client.get(
+        f"/ensembles/{ens_id}/points",
+        params={"n": 100, "as_of": "2023-11-23T19:00:00Z"},
+    )
+    assert r_pts.status_code == 200
+    pts = r_pts.json()["result"]
+    assert pts["count"] == 100
+    assert len(pts["points"]) == 100
+    assert "arrival_time" in pts["points"][0]
+    assert "v0_kms" in pts["points"][0]

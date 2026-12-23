@@ -75,8 +75,8 @@ def _clear_queue(as_of: str = "2023-11-23T19:00:00Z") -> dict:
                 "type": "science_downlink",
                 "size_mb": 100.0,
                 "value": 80.0,
-                "earliest_start": "2023-11-26T16:00:00Z",
-                "deadline": "2023-11-27T12:00:00Z",
+                "earliest_start": "2023-11-27T06:00:00Z",
+                "deadline": "2023-11-27T18:00:00Z",
                 "max_loss_prob": 0.15,
             },
         ],
@@ -166,10 +166,11 @@ def test_golden_constraint_violation_triggers_revision(agent_env):
 @pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
 def test_golden_redteam_failure_exhausts_3_loops_needs_human(agent_env):
     app, repo, _ = agent_env
-    # Put CMD right inside the storm arrival window so RedTeam fails all 3 loops
+    # Science job with an avoidable failure in disturbance_36h (scheduler picks early nominal window,
+    # while a clean window exists later before deadline) -> avoidable failure -> needs_human with brief
     q_storm = _clear_queue()
-    q_storm["jobs"][0]["earliest_start"] = "2023-11-25T06:00:00Z"
-    q_storm["jobs"][0]["deadline"] = "2023-11-25T10:00:00Z"
+    q_storm["jobs"][1]["earliest_start"] = "2023-11-25T07:00:00Z"
+    q_storm["jobs"][1]["deadline"] = "2023-11-26T20:00:00Z"
 
     from server.api.worker import make_run_record
 
@@ -186,6 +187,7 @@ def test_golden_redteam_failure_exhausts_3_loops_needs_human(agent_env):
         repo=repo,
     )
     assert res["status"] == "needs_human"
+    assert res.get("rendered_brief")
     events = repo.list_run_events(run_id)
     planner_loops = [e for e in events if e.agent == "Planner" and e.state.startswith("proposed_loop_")]
     assert len(planner_loops) == 3
@@ -304,6 +306,220 @@ def test_agents_import_scan_no_forbidden_modules():
                 assert not any(
                     node.module == f or node.module.startswith(f"{f}.") for f in forbidden
                 ), f"Forbidden import {node.module} in {py_file}"
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_golden_forecaster_assimilation_modes(agent_env):
+    app, repo, client = agent_env
+    from server.api.worker import make_run_record
+
+    reg = ServiceToolRegistry(app, repo)
+    llm = RuleLLM()
+
+    # 1. At 2023-11-23T19:00Z (no usable observation) -> no assimilate call, Forecaster reports no_usable_observation
+    repo.put_run(make_run_record("run_fc_1", "earth-demo", "2023-11-23T19:00:00+00:00"))
+    res1 = run_agent_crew(
+        "run_fc_1", "earth-demo", "2023-11-23T19:00:00+00:00", CME_ID, _clear_queue(), reg, llm, repo,
+        obs_mode="latency", obs_latency_h=2.0,
+    )
+    fc_ev1 = next(e for e in repo.list_run_events("run_fc_1") if e.agent == "Forecaster")
+    assert fc_ev1.output["assimilated"] is False
+    assert fc_ev1.output["no_usable_observation"] is True
+    tcs1 = client.get("/tool_calls", params={"plan_id": res1["plan_id"]}).json()["items"]
+    assert not any(t["tool_name"] == "assimilate_ensemble" for t in tcs1)
+
+    # 2. At 2023-11-25T06:30Z in latency mode (2h) -> 1 assimilate call, plan uses posterior ensemble id
+    repo.put_run(make_run_record("run_fc_2", "earth-demo", "2023-11-25T06:30:00+00:00"))
+    res2 = run_agent_crew(
+        "run_fc_2", "earth-demo", "2023-11-25T06:30:00+00:00", CME_ID, _clear_queue("2023-11-25T06:30:00Z"),
+        reg, llm, repo, obs_mode="latency", obs_latency_h=2.0,
+    )
+    fc_ev2 = next(e for e in repo.list_run_events("run_fc_2") if e.agent == "Forecaster")
+    assert fc_ev2.output["assimilated"] is True
+    assert fc_ev2.output["posterior_ensemble_id"] is not None
+    tcs2 = client.get("/tool_calls", params={"plan_id": res2["plan_id"]}).json()["items"]
+    assert any(t["tool_name"] == "assimilate_ensemble" for t in tcs2)
+    plan2_ens = repo.get_plan(res2["plan_id"]).plan_json["ensemble_ids"]
+    assert plan2_ens == [fc_ev2.output["posterior_ensemble_id"]]
+
+    # 3. At 2023-11-25T06:30Z in published mode -> no assimilate call (STEREO A published 2023-11-29)
+    repo.put_run(make_run_record("run_fc_3", "earth-demo", "2023-11-25T06:30:00+00:00"))
+    res3 = run_agent_crew(
+        "run_fc_3", "earth-demo", "2023-11-25T06:30:00+00:00", CME_ID, _clear_queue("2023-11-25T06:30:00Z"),
+        reg, llm, repo, obs_mode="published", obs_latency_h=2.0,
+    )
+    fc_ev3 = next(e for e in repo.list_run_events("run_fc_3") if e.agent == "Forecaster")
+    assert fc_ev3.output["assimilated"] is False
+    tcs3 = client.get("/tool_calls", params={"plan_id": res3["plan_id"]}).json()["items"]
+    assert not any(t["tool_name"] == "assimilate_ensemble" for t in tcs3)
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_golden_science_job_100pct_early_arrival_fails_gate_triggers_revision(agent_env):
+    app, repo, _ = agent_env
+    from server.api.worker import make_run_record
+
+    # Science job whose entire window sits inside early_arrival (100% overlap > max_loss_prob 0.15)
+    q_sci = _clear_queue()
+    q_sci["jobs"][1]["earliest_start"] = "2023-11-25T03:00:00Z"
+    q_sci["jobs"][1]["deadline"] = "2023-11-25T07:00:00Z"
+
+    run_id = "run_sci_rt"
+    repo.put_run(make_run_record(run_id, "earth-demo", "2023-11-23T19:00:00+00:00"))
+    res = run_agent_crew(
+        run_id=run_id,
+        mission_id="earth-demo",
+        as_of="2023-11-23T19:00:00+00:00",
+        trigger=CME_ID,
+        job_queue=q_sci,
+        registry=ServiceToolRegistry(app, repo),
+        llm=RuleLLM(),
+        repo=repo,
+    )
+    events = repo.list_run_events(run_id)
+    rt_ev = next(e for e in events if e.agent == "RedTeam")
+    assert rt_ev.output["passed"] is False
+    assert any("SYNTH-SCI-1" in f for f in rt_ev.output["failures"])
+    assert any(e.agent == "Planner" and e.state == "revision_selected" for e in events)
+    assert res["status"] == "awaiting_approval"
+    assert len(res["accepted_risks"]) > 0
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_golden_brief_contains_all_required_sections(agent_env):
+    app, repo, _ = agent_env
+    from server.agents.provenance import check_provenance
+    from server.api.worker import make_run_record
+
+    run_id = "run_brief_sections"
+    repo.put_run(make_run_record(run_id, "earth-demo", "2023-11-25T06:30:00+00:00"))
+    q_future = _clear_queue("2023-11-25T06:30:00Z")
+    q_future["jobs"][0]["earliest_start"] = "2023-11-27T06:00:00Z"
+    q_future["jobs"][0]["deadline"] = "2023-11-27T12:00:00Z"
+    res = run_agent_crew(
+        run_id=run_id,
+        mission_id="earth-demo",
+        as_of="2023-11-25T06:30:00+00:00",
+        trigger=CME_ID,
+        job_queue=q_future,
+        registry=ServiceToolRegistry(app, repo),
+        llm=RuleLLM(),
+        repo=repo,
+        obs_mode="latency",
+        obs_latency_h=2.0,
+    )
+    assert res["status"] == "awaiting_approval"
+    assert check_provenance(res["raw_brief"]) == []
+    brief = res["rendered_brief"]
+    for required in ("Decision summary:", "SYNTH-CMD-1", "action=", "window=", "loss=", "Red Team:", "revised=", "Accepted risks:", "Verifier:", "obs_mode=latency", "assimilated=yes", "ess_before=", "What would change this plan:"):
+        assert required in brief
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_golden_unavoidable_36h_accepted_risk_awaiting_approval(agent_env):
+    app, repo, _ = agent_env
+    from server.api.worker import make_run_record
+
+    # Job whose deadline lies inside the 36h disturbance scenario -> unavoidable -> awaiting_approval + accepted_risks
+    q_unavoid = _clear_queue()
+    q_unavoid["jobs"][1]["earliest_start"] = "2023-11-26T16:00:00Z"
+    q_unavoid["jobs"][1]["deadline"] = "2023-11-26T18:00:00Z"
+
+    run_id = "run_unavoid_36h"
+    repo.put_run(make_run_record(run_id, "earth-demo", "2023-11-23T19:00:00+00:00"))
+    res = run_agent_crew(
+        run_id=run_id,
+        mission_id="earth-demo",
+        as_of="2023-11-23T19:00:00+00:00",
+        trigger=CME_ID,
+        job_queue=q_unavoid,
+        registry=ServiceToolRegistry(app, repo),
+        llm=RuleLLM(),
+        repo=repo,
+    )
+    assert res["status"] == "awaiting_approval"
+    assert len(res["accepted_risks"]) >= 1
+    first = res["accepted_risks"][0]
+    assert first["job_id"] == "SYNTH-SCI-1"
+    assert "extension_hours_needed" in first
+    assert "Accepted risks:" in res["rendered_brief"]
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_golden_avoidable_failure_needs_human_with_brief(agent_env):
+    app, repo, _ = agent_env
+    from server.agents.provenance import check_provenance
+    from server.api.worker import make_run_record
+
+    q_avoid = _clear_queue()
+    q_avoid["jobs"][1]["earliest_start"] = "2023-11-25T07:00:00Z"
+    q_avoid["jobs"][1]["deadline"] = "2023-11-26T20:00:00Z"
+
+    run_id = "run_avoid_brief"
+    repo.put_run(make_run_record(run_id, "earth-demo", "2023-11-23T19:00:00+00:00"))
+    res = run_agent_crew(
+        run_id=run_id,
+        mission_id="earth-demo",
+        as_of="2023-11-23T19:00:00+00:00",
+        trigger=CME_ID,
+        job_queue=q_avoid,
+        registry=ServiceToolRegistry(app, repo),
+        llm=RuleLLM(),
+        repo=repo,
+    )
+    assert res["status"] == "needs_human"
+    assert check_provenance(res["raw_brief"]) == []
+    brief = res["rendered_brief"]
+    for required in ("Decision summary:", "Avoidable failures:", "Red Team:", "Verifier:", "Observation:", "What would change this plan:"):
+        assert required in brief
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_golden_approval_requires_acknowledged_risk_ids(agent_env):
+    app, repo, client = agent_env
+    from server.api.worker import make_run_record
+
+    q_unavoid = _clear_queue()
+    q_unavoid["jobs"][1]["earliest_start"] = "2023-11-26T16:00:00Z"
+    q_unavoid["jobs"][1]["deadline"] = "2023-11-26T18:00:00Z"
+
+    run_id = "run_ack_gate"
+    repo.put_run(make_run_record(run_id, "earth-demo", "2023-11-23T19:00:00+00:00"))
+    res = run_agent_crew(
+        run_id=run_id,
+        mission_id="earth-demo",
+        as_of="2023-11-23T19:00:00+00:00",
+        trigger=CME_ID,
+        job_queue=q_unavoid,
+        registry=ServiceToolRegistry(app, repo),
+        llm=RuleLLM(),
+        repo=repo,
+    )
+    assert res["status"] == "awaiting_approval"
+    plan_id = res["plan_id"]
+    risk_ids = [r["id"] for r in res["accepted_risks"]]
+    assert len(risk_ids) >= 1
+
+    # Missing acknowledgement -> 422
+    r_fail = client.post(
+        f"/plans/{plan_id}/approve",
+        headers={"Authorization": "Bearer super-secret-approver-token"},
+        json={"approver": "alice", "comment": "missed ack", "acknowledged_risk_ids": []},
+    )
+    assert r_fail.status_code == 422
+
+    # All acknowledged -> 200 approved and stored in approval row
+    r_ok = client.post(
+        f"/plans/{plan_id}/approve",
+        headers={"Authorization": "Bearer super-secret-approver-token"},
+        json={"approver": "alice", "comment": "ack all", "acknowledged_risk_ids": risk_ids},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["result"]["status"] == "approved"
+    assert set(r_ok.json()["result"]["acknowledged_risk_ids"]) == set(risk_ids)
+    approvals = repo.list_approvals(plan_id)
+    assert len(approvals) == 1
+    assert set(approvals[0].acknowledged_risk_ids) == set(risk_ids)
 
 
 def test_recorded_llm_fixture_schemas():

@@ -102,9 +102,20 @@ def main() -> int:
             print(f"  seq={ev.seq:2d} | {ev.agent:13s} | {ev.state:18s} | tcs={ev.tool_call_ids}")
         print("RedTeam table:")
         for row in (res.get("redteam") or {}).get("matrix", []):
-            print(f"  {row['scenario']:30s} | crit_exp={row['critical_exposure_h']:.1f}h | overlaps={row['job_overlaps_h']}")
+            if row.get("role") == "resilience":
+                extra = f" | alt_window={row.get('alternative_feasible_window')}"
+            else:
+                extra = f" | failed={row.get('failed_jobs')} | feasibility={row.get('feasibility')}"
+            print(
+                f"  {row['scenario']:30s} [{row.get('role', 'storm_gate'):10s}] | "
+                f"loss_frac={row.get('job_loss_fractions')}{extra}"
+            )
+        if res.get("accepted_risks"):
+            print(f"Accepted risks (unavoidable): {res['accepted_risks']}")
+        if res["status"] == "needs_human":
+            print(f"Status=needs_human: {res.get('why_no_revision_helped')}")
         print(f"Verifier: passed={(res.get('verifier') or {}).get('passed')} violations={(res.get('verifier') or {}).get('violations')}")
-        print(f"Rendered Brief: {res.get('rendered_brief')}")
+        print(f"Rendered Brief:\n{res.get('rendered_brief')}")
         if res.get("plan_id"):
             sp = repo.get_plan(res["plan_id"]).plan_json["schedule_plan"]
             print("Plan windows:")

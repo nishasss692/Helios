@@ -1,0 +1,28 @@
+{
+  "cme_id": "2023-11-22T21:36:00-CME-001",
+  "session_id": "replay_dc4a8cb0575a",
+  "obs_mode": "latency",
+  "obs_latency_h": 2.0,
+  "clocks": [
+    {
+      "id": "clock_1",
+      "clock": "2023-11-23T19:00:00+00:00",
+      "label": "2023-11-23T19:00Z (Prior)"
+    },
+    {
+      "id": "clock_2",
+      "clock": "2023-11-25T06:30:00+00:00",
+      "label": "2023-11-25T06:30Z (STEREO-A Latency)"
+    }
+  ],
+  "observed_shocks": [
+    {
+      "id": "2023-11-25T07:59:00-IPS-001",
+      "location": "Earth",
+      "event_time": "2023-11-25T07:59:00+00:00",
+      "submission_time": "2023-11-25T09:00:00+00:00"
+    }
+  ],
+  "prior_ensemble_id": "ens_54988c8c2bdf4151",
+  "posterior_ensemble_id": "ens_3199d6a462c9645d"
+}

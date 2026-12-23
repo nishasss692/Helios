@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -79,8 +80,16 @@ class ServiceToolRegistry:
         }
 
     def list_cmes(self, as_of: str, obs_mode: str = "published", obs_latency_h: float = 2.0) -> dict[str, Any]:
-        del obs_mode, obs_latency_h
-        return self._raise_for_error(self._client.get("/cmes", params={"as_of": as_of}))
+        if obs_mode == "published":
+            return self._raise_for_error(self._client.get("/cmes", params={"as_of": as_of}))
+        sess = self._raise_for_error(
+            self._client.post(
+                "/replay",
+                json={"start_clock": as_of, "obs_mode": obs_mode, "obs_latency_h": obs_latency_h},
+            )
+        )
+        sid = sess["result"]["session_id"]
+        return self._raise_for_error(self._client.get("/cmes", headers={"X-Replay-Session": sid}))
 
     def create_ensemble(
         self,
@@ -237,11 +246,26 @@ class ServiceToolRegistry:
         result = {"plan_id": plan_id, "passed": len(violations) == 0, "violations": violations}
         return self._log_local_tool("check_constraints", as_of, CONTRACT_VERSION, {"plan_id": plan_id}, result, t0, plan_id=plan_id)
 
+    def attach_accepted_risks(
+        self,
+        plan_id: str,
+        accepted_risks: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        plan_rec = self._repo.get_plan(plan_id)
+        if plan_rec is None:
+            raise RuntimeError(f"Plan {plan_id!r} not found")
+        updated_json = {**plan_rec.plan_json, "accepted_risks": accepted_risks}
+        self._repo.put_plan(plan_rec.model_copy(update={"plan_json": updated_json}))
+        return {"plan_id": plan_id, "accepted_risks": accepted_risks}
+
     def evaluate_plan(
         self,
         plan_id: str,
         ensemble_ids: list[str],
         as_of: str,
+        queue: dict[str, Any] | None = None,
+        frozen_plan_id: str | None = None,
+        extension_cap_h: int = 48,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
         plan_rec = self._repo.get_plan(plan_id)
@@ -249,6 +273,77 @@ class ServiceToolRegistry:
             raise RuntimeError(f"Plan {plan_id!r} not found")
         sp = plan_rec.plan_json.get("schedule_plan", {})
         assignments = [a for a in sp.get("assignments", []) if a.get("window_start") and a.get("window_end")]
+        jobs_by_id = {j["id"]: j for j in (queue or {}).get("jobs", [])}
+        moratoria = (queue or {}).get("moratoria", [])
+        as_of_dt = _parse_dt(as_of)
+
+        frozen_windows: dict[str, tuple[datetime, datetime]] = {}
+        if frozen_plan_id:
+            prev_rec = self._repo.get_plan(frozen_plan_id)
+            if prev_rec is not None:
+                for pa in prev_rec.plan_json.get("schedule_plan", {}).get("assignments", []):
+                    if pa.get("window_start") and pa.get("window_end"):
+                        pws, pwe = _parse_dt(pa["window_start"]), _parse_dt(pa["window_end"])
+                        if pws < as_of_dt:
+                            frozen_windows[pa["job_id"]] = (pws, pwe)
+
+        def _min_loss_for_window(
+            j_meta: dict[str, Any],
+            jid: str,
+            j_type: str,
+            ws_cur: datetime,
+            we_cur: datetime,
+            deg_start: datetime,
+            deg_end: datetime,
+            deadline_dt: datetime,
+        ) -> float:
+            if jid in frozen_windows:
+                fws, fwe = frozen_windows[jid]
+                jh = max(1.0, (fwe - fws).total_seconds() / 3600.0)
+                return max(0.0, (min(fwe, deg_end) - max(fws, deg_start)).total_seconds() / 3600.0) / jh
+            if not j_meta.get("earliest_start"):
+                jh = max(1.0, (we_cur - ws_cur).total_seconds() / 3600.0)
+                return max(0.0, (min(we_cur, deg_end) - max(ws_cur, deg_start)).total_seconds() / 3600.0) / jh
+
+            n_hours = max(1, math.ceil(float(j_meta.get("size_mb", 50.0)) / 50.0))
+            es_dt = max(_parse_dt(j_meta["earliest_start"]), as_of_dt)
+            # Align to whole-hour grid starting at es_dt
+            cur = es_dt.replace(minute=0, second=0, microsecond=0)
+            if cur < es_dt:
+                cur += timedelta(hours=1)
+            feasible_hrs: list[datetime] = []
+            while cur + timedelta(hours=1) <= deadline_dt:
+                h_end = cur + timedelta(hours=1)
+                blocked = any(
+                    j_type in m.get("blocks", ["critical_command"])
+                    and max(cur, _parse_dt(m["start"])) < min(h_end, _parse_dt(m["end"]))
+                    for m in moratoria
+                )
+                if not blocked:
+                    feasible_hrs.append(cur)
+                cur += timedelta(hours=1)
+            if len(feasible_hrs) < n_hours:
+                return 1.0
+            feasible_set = set(feasible_hrs)
+            best = 1.0
+            found_contig = False
+            for h in feasible_hrs:
+                block = [h + timedelta(hours=k) for k in range(n_hours)]
+                if all(b in feasible_set for b in block):
+                    found_contig = True
+                    ov = sum(
+                        max(0.0, (min(b + timedelta(hours=1), deg_end) - max(b, deg_start)).total_seconds() / 3600.0)
+                        for b in block
+                    )
+                    best = min(best, ov / float(n_hours))
+            if found_contig:
+                return best
+            # Split fallback: pick n_hours with lowest overlap
+            per_hr = sorted(
+                max(0.0, (min(b + timedelta(hours=1), deg_end) - max(b, deg_start)).total_seconds() / 3600.0)
+                for b in feasible_hrs
+            )
+            return sum(per_hr[:n_hours]) / float(n_hours)
 
         cfg = json.loads(REDTEAM_CONFIG_PATH.read_text(encoding="utf-8"))
         # Determine median & early quantile from stored ensemble metadata
@@ -276,19 +371,23 @@ class ServiceToolRegistry:
             while cur < end:
                 hour_counts[cur] = hour_counts.get(cur, 0) + 1
                 cur += timedelta(hours=1)
-        busiest_hr = max(hour_counts, key=lambda h: hour_counts[h]) if hour_counts else _parse_dt(as_of)
+        busiest_hr = max(hour_counts, key=lambda h: hour_counts[h]) if hour_counts else as_of_dt
 
         matrix: list[dict[str, Any]] = []
         failures: list[str] = []
+        avoidable_failures: list[dict[str, Any]] = []
+        accepted_risks: list[dict[str, Any]] = []
+
         for sc in cfg["scenarios"]:
             sc_id = sc["id"]
+            role = sc.get("role", "storm_gate")
             kind = sc["kind"]
             dur_h = float(sc.get("duration_h", 24.0))
             if kind == "busiest_station_outage":
                 deg_start = busiest_hr
                 deg_end = busiest_hr + timedelta(hours=2)
             elif p50_dt is None:
-                deg_start = _parse_dt(as_of) + timedelta(hours=24)
+                deg_start = as_of_dt + timedelta(hours=24)
                 deg_end = deg_start + timedelta(hours=dur_h)
             elif kind == "shift_from_median":
                 deg_start = p50_dt + timedelta(hours=float(sc.get("shift_h", 0.0)))
@@ -305,29 +404,116 @@ class ServiceToolRegistry:
                 deg_end = p50_dt + timedelta(hours=dur_h / 2.0)
 
             job_overlaps: dict[str, float] = {}
+            job_loss_fractions: dict[str, float] = {}
+            failed_jobs: list[str] = []
+            feasibility: dict[str, str] = {}
             crit_exp_h = 0.0
-            for a in assignments:
-                ws, we = _parse_dt(a["window_start"]), _parse_dt(a["window_end"])
-                ov_h = max(0.0, (min(we, deg_end) - max(ws, deg_start)).total_seconds() / 3600.0)
-                job_overlaps[a["job_id"]] = round(ov_h, 2)
-                if ov_h > 0 and "CMD" in a["job_id"].upper():
-                    crit_exp_h += ov_h
-            if crit_exp_h > 0 and kind != "busiest_station_outage":
-                failures.append(f"{sc_id}:crit_exp={crit_exp_h:.1f}h")
-            matrix.append(
-                {
-                    "scenario": sc_id,
-                    "degraded_window": [deg_start.isoformat(), deg_end.isoformat()],
-                    "job_overlaps_h": job_overlaps,
-                    "critical_exposure_h": round(crit_exp_h, 2),
-                }
-            )
+            resilience_alt: dict[str, str] = {}
 
+            for a in assignments:
+                jid = a["job_id"]
+                ws, we = _parse_dt(a["window_start"]), _parse_dt(a["window_end"])
+                job_h = max(1.0, (we - ws).total_seconds() / 3600.0)
+                ov_h = max(0.0, (min(we, deg_end) - max(ws, deg_start)).total_seconds() / 3600.0)
+                loss_frac = ov_h / job_h
+                job_overlaps[jid] = round(ov_h, 2)
+                job_loss_fractions[jid] = round(loss_frac, 4)
+
+                j_meta = jobs_by_id.get(jid, {})
+                j_type = j_meta.get("type") or (
+                    JobType.CRITICAL_COMMAND.value if "CMD" in jid.upper() else JobType.SCIENCE_DOWNLINK.value
+                )
+                ceiling = float(j_meta.get("max_loss_prob", LOSS_CEILINGS.get(j_type, 0.15)))
+                if ov_h > 0 and j_type == JobType.CRITICAL_COMMAND.value:
+                    crit_exp_h += ov_h
+
+                if role == "resilience":
+                    if ov_h > 0 and j_meta.get("earliest_start") and j_meta.get("deadline"):
+                        es, dl = _parse_dt(j_meta["earliest_start"]), _parse_dt(j_meta["deadline"])
+                        cur = es
+                        has_alt = False
+                        while cur + timedelta(hours=job_h) <= dl:
+                            cand_end = cur + timedelta(hours=job_h)
+                            if max(cur, deg_start) >= min(cand_end, deg_end):
+                                has_alt = True
+                                break
+                            cur += timedelta(hours=1)
+                        resilience_alt[jid] = "yes" if has_alt else "no"
+                    elif ov_h > 0:
+                        resilience_alt[jid] = "no"
+                else:
+                    if loss_frac > ceiling:
+                        failed_jobs.append(jid)
+                        failures.append(f"{sc_id}:{jid}(loss_frac={loss_frac:.2f}>{ceiling:.2f})")
+                        dl_dt = _parse_dt(j_meta["deadline"]) if j_meta.get("deadline") else we
+                        min_lf = _min_loss_for_window(j_meta, jid, j_type, ws, we, deg_start, deg_end, dl_dt)
+                        if min_lf <= ceiling:
+                            feasibility[jid] = "AVOIDABLE"
+                            avoidable_failures.append(
+                                {
+                                    "job_id": jid,
+                                    "scenario": sc_id,
+                                    "loss_fraction_min": round(min_lf, 4),
+                                    "ceiling": ceiling,
+                                }
+                            )
+                        else:
+                            feasibility[jid] = "UNAVOIDABLE"
+                            ext_needed: int | str = "none within cap"
+                            if jid not in frozen_windows and j_meta.get("earliest_start"):
+                                for ext_h in range(1, extension_cap_h + 1):
+                                    ext_dl = dl_dt + timedelta(hours=ext_h)
+                                    if _min_loss_for_window(j_meta, jid, j_type, ws, we, deg_start, deg_end, ext_dl) <= ceiling:
+                                        ext_needed = ext_h
+                                        break
+                            accepted_risks.append(
+                                {
+                                    "id": f"risk_{jid}_{sc_id}",
+                                    "job_id": jid,
+                                    "scenario": sc_id,
+                                    "loss_fraction_min": round(min_lf, 4),
+                                    "ceiling": ceiling,
+                                    "extension_hours_needed": ext_needed,
+                                }
+                            )
+
+            row: dict[str, Any] = {
+                "scenario": sc_id,
+                "role": role,
+                "degraded_window": [deg_start.isoformat(), deg_end.isoformat()],
+                "job_overlaps_h": job_overlaps,
+                "job_loss_fractions": job_loss_fractions,
+                "failed_jobs": failed_jobs,
+                "feasibility": feasibility,
+                "critical_exposure_h": round(crit_exp_h, 2),
+            }
+            if role == "resilience":
+                row["alternative_feasible_window"] = resilience_alt
+            matrix.append(row)
+
+        failures_summary = "; ".join(failures) if failures else "none"
+        only_unavoidable = len(failures) > 0 and len(avoidable_failures) == 0
+        accepted_summary = (
+            "; ".join(f"{r['id']}(ext={r['extension_hours_needed']}h)" for r in accepted_risks)
+            if accepted_risks
+            else "none"
+        )
+        avoidable_summary = (
+            "; ".join(f"{a['job_id']}@{a['scenario']}" for a in avoidable_failures)
+            if avoidable_failures
+            else "none"
+        )
         result = {
             "plan_id": plan_id,
             "config_version": cfg["config_version"],
             "passed": len(failures) == 0,
+            "only_unavoidable": only_unavoidable,
             "failures": failures,
+            "failures_summary": failures_summary,
+            "avoidable_failures": avoidable_failures,
+            "avoidable_summary": avoidable_summary,
+            "accepted_risks": accepted_risks,
+            "accepted_summary": accepted_summary,
             "matrix": matrix,
         }
         return self._log_local_tool("evaluate_plan", as_of, cfg["config_version"], {"plan_id": plan_id}, result, t0, plan_id=plan_id)
