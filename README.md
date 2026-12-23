@@ -68,3 +68,12 @@ No 2024 test-split result exists unless `docs/results/final_2024.txt` is committ
 - **In-sample calibration on 2022–2023:** `priors-v1.1` (`config/dbm_priors_v1_1.json`) was fit/inflated on 2022–2023 TRAIN; 2024 is the only out-of-sample test year.
 - **No demonstrated critical-command safety gain:** Paired `HELIOS - Naive` critical-command exposure is statistically indistinguishable from zero (`+0.029h` in 2022, `0.000h` in 2023).
 - **DONKI publication lag removes most upstream observations in `published` mode:** In real-time `published` mode (`IPS.submission_time <= as_of`), most STEREO-A shocks are published days after Earth arrival.
+
+## Demo (60-Second Walkthrough)
+
+![HELIOS Heliocentric Twin](docs/figures/ui-twin-webgl-desktop.png)
+
+1. **0–15 s (`Twin`):** Open the app in demo mode (`VITE_DEMO_MODE=1`) at `2023-11-23T19:00:00Z`. Point out the always-visible banner (`Synthetic jobs. Heuristic risk weights. Mode: latency`), the Sun–Earth–Mars geometry, the CME `p05`/`p50`/`p95` uncertainty cone, ~500 ensemble points, and the Earth–Mars risk link. Toggle `Distance scale: compressed` ↔ `linear` and `Renderer: 3D WebGL` ↔ `2D SVG`.
+2. **15–30 s (`Timeline`):** Switch to **Timeline** and click `2023-11-25T06:30Z (STEREO-A Latency)` (or drag the scrubber). Notice the real Earth shock (`2023-11-25T07:59Z`) remains hidden before the clock; check **Reveal truth (hindsight)** to see it flagged as `[HINDSIGHT — AFTER CLOCK]`.
+3. **30–45 s (`Agent Console`):** Switch to **Agent Console**, inspect the 16-event trace (`Trigger -> Watcher -> Forecaster -> Planner <-> RedTeam/Verifier -> Briefer -> Escalation`), the Red Team `AVOIDABLE` classification on `disturbance_36h`, and click any highlighted value in the **Operator Brief** to open the **Tool Call Drawer** with its `tool_call_id` and `output_hash`.
+4. **45–60 s (`Plan & Approval` & `Results`):** Switch to **Plan & Approval** to view the plan diff, required risk acknowledgements, and the `"Agents cannot approve plans"` governance note (approver token stays in memory only). Finish on **Results** to show the 2022–2023 validation summary and explicit limitations.

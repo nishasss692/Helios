@@ -129,8 +129,15 @@ export function AgentConsoleView({
   };
 
   return (
-    <section aria-label="Agent Console" style={{ display: "grid", gridTemplateColumns: drawerTc ? "1fr 380px" : "1fr", gap: 14 }}>
-      <div>
+    <section
+      aria-label="Agent Console"
+      style={{
+        display: "grid",
+        gridTemplateColumns: drawerTc ? "repeat(auto-fit, minmax(300px, 1fr))" : "1fr",
+        gap: 14,
+      }}
+    >
+      <div style={{ minWidth: 0 }}>
         <div style={panelStyle}>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
             <div>

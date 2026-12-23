@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   formatUtc,
   isHindsightEvent,
@@ -39,8 +39,23 @@ export function TimelineView({
   seeking,
 }: TimelineViewProps) {
   const [revealTruth, setRevealTruth] = useState(false);
-
   const hours = riskEarth.hours;
+  const externalIdx = Math.max(
+    0,
+    hours.findIndex((h) => Date.parse(h) >= Date.parse(clock)),
+  );
+  const [scrubIdx, setScrubIdx] = useState(externalIdx);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setScrubIdx(externalIdx);
+  }, [externalIdx]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
   const startMs = hours.length > 0 ? Date.parse(hours[0]) : Date.parse(clock);
   const endMs = hours.length > 1 ? Date.parse(hours[hours.length - 1]) : startMs + 3600_000;
   const spanMs = Math.max(endMs - startMs, 1);
@@ -99,16 +114,19 @@ export function TimelineView({
           aria-label="Replay clock scrubber"
           min={0}
           max={Math.max(0, hours.length - 1)}
-          value={sliderIdx}
+          value={scrubIdx}
           onChange={(e) => {
             const idx = Number(e.target.value);
-            if (hours[idx]) onSeekClock(hours[idx]);
+            setScrubIdx(idx);
+            if (debounceRef.current) clearTimeout(debounceRef.current);
+            debounceRef.current = setTimeout(() => {
+              if (hours[idx]) onSeekClock(hours[idx]);
+            }, 120);
           }}
           style={{ width: "100%", marginTop: 12 }}
         />
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#94a3b8" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, fontSize: 11, color: "#94a3b8" }}>
           <span>{formatUtc(hours[0])}</span>
-          <span>{formatUtc(hours[Math.floor(hours.length / 2)])}</span>
           <span>{formatUtc(hours[hours.length - 1])}</span>
         </div>
       </div>

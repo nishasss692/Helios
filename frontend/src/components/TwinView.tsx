@@ -1,4 +1,4 @@
-import { Line, OrbitControls, Text } from "@react-three/drei";
+import { Html, Line, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -144,6 +144,7 @@ function TwinSvgFallback({
   halfAngleDeg,
   lonDeg,
   scaleMode,
+  points,
 }: {
   sunPos: [number, number, number];
   earthPos: [number, number, number];
@@ -154,6 +155,7 @@ function TwinSvgFallback({
   halfAngleDeg: number;
   lonDeg: number;
   scaleMode: DistanceScaleMode;
+  points: EnsemblePoint[];
 }) {
   const toSvg = (p: [number, number, number]) => ({
     cx: 260 + p[0] * 18,
@@ -174,6 +176,9 @@ function TwinSvgFallback({
     return `M ${s.cx} ${s.cy} L ${x1} ${y1} A ${rPx} ${rPx} 0 0 0 ${x2} ${y2} Z`;
   };
 
+  const medianArrH =
+    points.reduce((acc, p) => acc + p.arrival_hours, 0) / Math.max(points.length, 1);
+
   return (
     <svg
       viewBox="0 0 520 380"
@@ -187,6 +192,23 @@ function TwinSvgFallback({
           <path d={wedgePath(cmeRadius.p95)} fill="rgba(245, 158, 11, 0.12)" stroke="#f59e0b" strokeDasharray="4 3" />
           <path d={wedgePath(cmeRadius.p50)} fill="rgba(56, 189, 248, 0.20)" stroke="#38bdf8" />
           <path d={wedgePath(cmeRadius.p05)} fill="none" stroke="#93c5fd" strokeDasharray="2 3" />
+          {points.map((pt, idx) => {
+            const ratio = medianArrH > 0 ? medianArrH / Math.max(pt.arrival_hours, 1) : 1;
+            const rAu = Math.max(0.08, Math.min(2.2, cmeRadius.p50 * ratio));
+            const rPx = scaleRadiusAu(rAu, scaleMode) * 18;
+            const spread = ((idx % 17) - 8) * (pt.half_angle_deg / 18);
+            const ang = ((pt.cme_lon_deg + spread) * Math.PI) / 180;
+            return (
+              <circle
+                key={pt.index}
+                cx={s.cx + rPx * Math.cos(ang)}
+                cy={s.cy - rPx * Math.sin(ang)}
+                r={pt.is_hit ? 1.5 : 1.0}
+                fill={pt.is_hit ? "#38bdf8" : "#f59e0b"}
+                opacity={0.55}
+              />
+            );
+          })}
         </>
       )}
       <line
@@ -296,7 +318,7 @@ export function TwinView({
 
       {show3D ? (
         <div style={{ height: 420, borderRadius: 8, overflow: "hidden", border: "1px solid #1e293b", background: "#05070d" }}>
-          <Canvas camera={{ position: [0, 9, 13], fov: 48 }}>
+          <Canvas camera={{ position: [0, 9, 13], fov: 48 }} gl={{ preserveDrawingBuffer: true, antialias: true }}>
             <ambientLight intensity={0.55} />
             <pointLight position={[0, 0, 0]} intensity={80} />
             <mesh position={[0, 0, 0]}>
@@ -306,17 +328,17 @@ export function TwinView({
             <mesh position={earthPos}>
               <sphereGeometry args={[0.28, 24, 24]} />
               <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.3} />
+              <Html position={[0, 0.55, 0]} center style={{ color: "#bae6fd", fontSize: 11, pointerEvents: "none" }}>
+                Earth
+              </Html>
             </mesh>
-            <Text position={[earthPos[0], earthPos[1] + 0.55, earthPos[2]]} fontSize={0.35} color="#bae6fd">
-              Earth
-            </Text>
             <mesh position={marsPos}>
               <sphereGeometry args={[0.22, 24, 24]} />
               <meshStandardMaterial color="#fb7185" emissive="#e11d48" emissiveIntensity={0.3} />
+              <Html position={[0, 0.5, 0]} center style={{ color: "#fecdd3", fontSize: 11, pointerEvents: "none" }}>
+                Mars
+              </Html>
             </mesh>
-            <Text position={[marsPos[0], marsPos[1] + 0.5, marsPos[2]]} fontSize={0.35} color="#fecdd3">
-              Mars
-            </Text>
             <Line
               points={[earthPos, marsPos]}
               color={occluded ? "#64748b" : riskVis.color}
@@ -355,6 +377,7 @@ export function TwinView({
           halfAngleDeg={halfAngleDeg}
           lonDeg={lonDeg}
           scaleMode={scaleMode}
+          points={activePoints}
         />
       )}
 
