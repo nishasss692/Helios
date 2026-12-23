@@ -50,6 +50,37 @@ export async function loadDemoDataSet(): Promise<DemoDataSet> {
     fetchJson<ResultsPayload>("/demo-data/results.json"),
     fetchJson<Record<string, ToolCallRecord>>("/demo-data/tool_calls.json"),
   ]);
+
+  if (!isDemoMode()) {
+    try {
+      const liveReplay = await fetchJson<{ result: { session_id: string } }>("/api/replay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cme_id: manifest.cme_id,
+          start_clock: manifest.clocks[0]?.clock ?? clock1.clock,
+          obs_mode: manifest.obs_mode,
+          obs_latency_h: manifest.obs_latency_h,
+        }),
+      });
+      if (liveReplay?.result?.session_id) {
+        manifest.session_id = liveReplay.result.session_id;
+      }
+      const liveResults = await fetchJson<ResultsPayload>("/api/results");
+      return {
+        manifest,
+        clock1,
+        clock2,
+        geometryEarth: geomEarthWrap.geometry,
+        geometryMars: geomMarsWrap.geometry,
+        results: liveResults,
+        toolCalls,
+      };
+    } catch {
+      // Backend offline in static/dev preview; continue with demo bundle
+    }
+  }
+
   return {
     manifest,
     clock1,

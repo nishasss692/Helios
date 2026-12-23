@@ -503,7 +503,7 @@ export function TwinView({
             <mesh position={marsPos}>
               <sphereGeometry args={[0.22, 28, 28]} />
               <meshStandardMaterial color="#e11d48" emissive="#fb7185" emissiveIntensity={0.25} roughness={0.8} />
-              <Html position={[0, 0.5, 0]} center style={{ color: "#fecdd3", fontSize: 11, pointerEvents: "none" }}>
+              <Html position={[0, 0.72, 0]} center style={{ color: "#fecdd3", fontSize: 11, pointerEvents: "none" }}>
                 Mars
               </Html>
             </mesh>
