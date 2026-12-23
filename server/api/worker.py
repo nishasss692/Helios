@@ -32,6 +32,49 @@ def execute_run(
     runner: Callable[[str, str, dict[str, Any]], dict[str, Any]] | None = None,
 ) -> None:
     """Run the work and write progress/result to the run table."""
+    if runner is None and (
+        payload.get("job_queue") is not None
+        or payload.get("replay_session") is not None
+        or payload.get("trigger") not in (None, "auto")
+    ):
+        from server.agents.crew import run_agent_crew
+        from server.agents.llm import get_llm_client
+        from server.api.main import create_app
+        from server.api.tool_registry import ServiceToolRegistry
+
+        app = create_app(repo=repo)
+        registry = ServiceToolRegistry(app, repo)
+        llm = get_llm_client()
+        trigger = str(payload.get("cme_id") or payload.get("trigger") or "auto")
+        job_queue = payload.get("job_queue") or {
+            "mission_id": mission_id,
+            "as_of": as_of,
+            "jobs": [],
+        }
+        try:
+            run_agent_crew(
+                run_id=run_id,
+                mission_id=mission_id,
+                as_of=as_of,
+                trigger=trigger,
+                job_queue=job_queue,
+                registry=registry,
+                llm=llm,
+                repo=repo,
+                obs_mode=str(payload.get("obs_mode", "published")),
+                obs_latency_h=float(payload.get("obs_latency_h", 2.0)),
+                frozen_plan_id=payload.get("frozen_plan_id"),
+            )
+        except Exception as exc:  # pragma: no cover
+            repo.update_run(
+                run_id,
+                status="failed",
+                progress=1.0,
+                updated_at=utc_now_iso(),
+                error=str(exc),
+            )
+        return
+
     fn = runner or _default_run_fn
     try:
         repo.update_run(run_id, status="running", progress=0.5, updated_at=utc_now_iso())

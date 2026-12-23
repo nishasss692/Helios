@@ -325,9 +325,9 @@ def test_sam_template_capacity_and_event_invoke_config():
     wcu_match = re.search(r"WriteCapacityUnits:\s*\n\s*Type:\s*Number\s*\n\s*Default:\s*(\d+)", tpl)
     assert rcu_match and wcu_match
     n_provisioned = len(re.findall(r"ProvisionedThroughput:", tpl))
-    assert n_provisioned == 9
-    assert n_provisioned * int(rcu_match.group(1)) == 9
-    assert n_provisioned * int(wcu_match.group(1)) == 9
+    assert n_provisioned == 10
+    assert n_provisioned * int(rcu_match.group(1)) == 10
+    assert n_provisioned * int(wcu_match.group(1)) == 10
     assert "MaximumRetryAttempts: 0" in tpl
 
 

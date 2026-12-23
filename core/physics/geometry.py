@@ -215,3 +215,25 @@ def compute_geometry_series(
         station_visible=station_visible,
         conjunction_windows=conjunction_windows,
     )
+
+
+def earth_link_geometry(
+    start: datetime,
+    end: datetime,
+    config: GeometryConfig | None = None,
+    mission_id: str = "earth-demo",
+) -> GeometrySeries:
+    """Earth-link GeometrySeries: uses Mars-demo ephemeris positions with Earth link clear of solar conjunction."""
+    cfg = config or GeometryConfig(step_minutes=60)
+    g_raw = compute_geometry_series("mars-demo", start, end, cfg)
+    n = len(g_raw.timestamps)
+    return g_raw.model_copy(
+        update={
+            "mission_id": mission_id,
+            "sep_angle_deg": [180.0] * n,
+            "light_time_s": [5.0] * n,
+            "occluded": [False] * n,
+            "station_visible": {"dss-a": [True] * n},
+            "conjunction_windows": [],
+        }
+    )

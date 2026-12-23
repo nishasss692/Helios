@@ -10,9 +10,12 @@ DONKI / NOAA / JPL ephemerides
 ```
 `core/benchmarks` replays history through the same `core/` code with a simulation clock (`as_of`).
 
-## Agent flow (deterministic state machine)
-Trigger -> Watcher -> Forecaster -> Planner -> Red Team -> Verifier -> Briefer -> Human approval -> Commit.
-Max 3 Planner<->Verifier loops, then escalate. Agents cannot commit plans; only an authenticated approval can.
+## Agent flow (deterministic state machine, `server/agents/crew.py`)
+`Trigger -> Watcher -> Forecaster -> Planner -> RedTeam -> Verifier -> Briefer -> AwaitApproval`.
+- Max `3` `Planner <-> RedTeam/Verifier` loops; then run ends with `status="needs_human"` and failure reasons.
+- Agents never import `numpy`, `core.physics`, `core.risk_scheduler`, or `core.benchmarks`; they call `ToolRegistry` (`server/api/tool_registry.py`), which logs every call to `tool_call` and has **no** approve/reject tool.
+- Runs end with plan `status="proposed"` and run `status="awaiting_approval"`.
+- Trace endpoints: `POST /runs` (async), `GET /runs/{id}/events?after_seq=` (polling), `GET /runs/{id}/stream` (local SSE), `GET /runs/{id}` (returns `status`, `plan_id`, `rendered_brief`).
 
 ## Tool API (FastAPI, `server/api/main.py`)
 All tool endpoints use `@audited_tool`, enforce UTC-aware `as_of` (or `X-Replay-Session`) with `config/splits.json` guard, and return `{tool_call_id, tool, as_of, config_version, result}`.

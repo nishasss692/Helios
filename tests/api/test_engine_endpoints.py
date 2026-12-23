@@ -248,3 +248,61 @@ def test_splits_guard_403_for_test_and_holdout(engine_client):
     client, _ = engine_client
     assert client.get("/missions", params={"as_of": "2024-06-01T00:00:00Z"}).status_code == 403
     assert client.get("/missions", params={"as_of": "2025-02-01T00:00:00Z"}).status_code == 403
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_posterior_ensemble_id_differs_for_different_observations(engine_client):
+    client, _ = engine_client
+    eid = client.post(
+        "/ensembles",
+        json={"cme_id": CME_ID, "target": "earth", "n": 200, "seed": 0, "as_of": "2023-11-23T19:00:00Z"},
+    ).json()["result"]["ensemble"]["ensemble_id"]
+
+    # Two different observations (STEREO-A vs Earth IPS) at 2023-12-09 (after both are published)
+    p_sta = client.post(
+        f"/ensembles/{eid}/assimilate",
+        json={"observation_ips_id": STA_IPS_ID, "obs_mode": "published", "as_of": "2023-12-09T00:00:00Z"},
+    )
+    p_earth = client.post(
+        f"/ensembles/{eid}/assimilate",
+        json={"observation_ips_id": "2023-11-25T07:59:00-IPS-001", "obs_mode": "published", "as_of": "2023-12-09T00:00:00Z"},
+    )
+    assert p_sta.status_code == 200 and p_earth.status_code == 200
+    assert p_sta.json()["result"]["ensemble"]["ensemble_id"] != p_earth.json()["result"]["ensemble"]["ensemble_id"]
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_EPH_REASON)
+def test_s3_artifacts_bucket_roundtrip(tmp_path, monkeypatch):
+    import boto3
+
+    from server.api.artifacts import load_npz_arrays
+
+    with mock_aws():
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+        monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+        monkeypatch.setenv("HELIOS_DB_BACKEND", "sqlite")
+        monkeypatch.setenv("HELIOS_SQLITE_PATH", str(tmp_path / "s3.sqlite"))
+        monkeypatch.setenv("HELIOS_SNAPSHOT_DIR", "data/snapshots/day1")
+        monkeypatch.setenv("HELIOS_SNAPSHOT_FILENAME", "day1_fixture.json")
+        monkeypatch.setenv("HELIOS_ARTIFACTS_DIR", str(tmp_path / "local_art"))
+        monkeypatch.setenv("HELIOS_ARTIFACTS_BUCKET", "helios-test-bucket")
+
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket="helios-test-bucket")
+
+        repo = get_repository()
+        client = TestClient(create_app(repo=repo))
+        r = client.post(
+            "/ensembles",
+            json={"cme_id": CME_ID, "target": "earth", "n": 100, "seed": 0, "as_of": "2023-11-23T19:00:00Z"},
+        )
+        assert r.status_code == 200
+        eid = r.json()["result"]["ensemble"]["ensemble_id"]
+        meta = client.get(f"/ensembles/{eid}").json()
+        assert meta["s3_uri"].startswith("s3://helios-test-bucket/ensembles/")
+
+        # Delete local file and verify load_npz_arrays downloads from S3
+        Path(meta["local_path"]).unlink()
+        arrays = load_npz_arrays(meta["local_path"], meta["s3_uri"], eid)
+        assert "arrival_hours" in arrays and len(arrays["arrival_hours"]) == 100

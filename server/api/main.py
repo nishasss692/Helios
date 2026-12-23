@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from core.benchmarks.calibration import apply_spread_inflation
@@ -23,7 +24,7 @@ from core.contracts.common import CONTRACT_VERSION
 from core.ingestion.loader import _load_unfiltered_dataset, load_dataset
 from core.ingestion.normalize import CMEAnalysis
 from core.physics.ensemble import assimilate_shock, dedupe_analyses, run_cme_ensemble
-from core.physics.geometry import GeometryConfig, compute_geometry_series
+from core.physics.geometry import GeometryConfig, compute_geometry_series, earth_link_geometry
 from core.risk_scheduler import EnsembleRiskInput, RiskConfig, compute_hourly_risk, schedule_jobs
 from server.api.artifacts import (
     artifacts_dir,
@@ -108,20 +109,10 @@ def _hash_payload(payload: dict[str, Any]) -> str:
 
 
 def _compute_mission_geometry(mission: str, start_dt: datetime, end_dt: datetime, step_min: int = 60):
+    cfg = GeometryConfig(step_minutes=step_min)
     if "earth" in mission.strip().lower():
-        g_raw = compute_geometry_series("mars-demo", start_dt, end_dt, GeometryConfig(step_minutes=step_min))
-        n = len(g_raw.timestamps)
-        return g_raw.model_copy(
-            update={
-                "mission_id": mission,
-                "sep_angle_deg": [180.0] * n,
-                "light_time_s": [5.0] * n,
-                "occluded": [False] * n,
-                "station_visible": {"dss-a": [True] * n},
-                "conjunction_windows": [],
-            }
-        )
-    return compute_geometry_series(mission, start_dt, end_dt, GeometryConfig(step_minutes=step_min))
+        return earth_link_geometry(start_dt, end_dt, config=cfg, mission_id=mission)
+    return compute_geometry_series(mission, start_dt, end_dt, cfg)
 
 
 def _default_snapshot_location() -> tuple[Path, str]:
@@ -161,6 +152,8 @@ class CreatePlanRequest(BaseModel):
     risk_aversion: float = 0.25
     seed: int = 0
     frozen_plan_id: str | None = None
+    disturbance_duration_h: float = 24.0
+    margin_h: float = 0.0
     as_of: str | None = None
 
 
@@ -170,9 +163,13 @@ class ApprovalRequest(BaseModel):
 
 
 class CreateRunRequest(BaseModel):
-    mission_id: str
+    mission_id: str = "earth-demo"
+    trigger: str = "auto"
+    replay_session: str | None = None
+    job_queue: dict[str, Any] | None = None
     as_of: str | None = None
     cme_id: str | None = None
+    frozen_plan_id: str | None = None
 
 
 class CreateReplayRequest(BaseModel):
@@ -605,6 +602,15 @@ def create_app(
 
         priors_ver = str(prior_meta.summary.get("priors_version", "priors-v1.1"))
         ens_cfg, k_infl = build_ensemble_config(priors_ver)
+        post_key = {
+            "prior_id": ensemble_id,
+            "observation_ips_id": req.observation_ips_id,
+            "obs_mode": obs_mode,
+            "obs_latency_h": obs_latency_h,
+            "obs_sigma_h": ens_cfg.obs_sigma_h,
+            "seed": req.seed,
+        }
+        post_id = "ens_" + _hash_payload(post_key)[:16]
         try:
             posterior, outcome = assimilate_shock(
                 prior_summary=prior_summary,
@@ -620,8 +626,12 @@ def create_app(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=503, detail=f"Ephemeris unavailable: {exc}") from exc
 
-        npz_path = artifacts_dir() / f"{safe_stem(posterior.ensemble_id)}.npz"
-        local_str, s3_uri = save_npz_artifact(posterior.ensemble_id, npz_path)
+        raw_post_npz = artifacts_dir() / f"{safe_stem(posterior.ensemble_id)}.npz"
+        npz_path = artifacts_dir() / f"{safe_stem(post_id)}.npz"
+        if raw_post_npz.exists() and raw_post_npz != npz_path:
+            raw_post_npz.replace(npz_path)
+        posterior = posterior.model_copy(update={"ensemble_id": post_id})
+        local_str, s3_uri = save_npz_artifact(post_id, npz_path)
         tc_id = _CURRENT_TC_ID.get()
         prior_tcs = list(prior_meta.summary.get("source_tool_call_ids", []))
         if tc_id and tc_id not in prior_tcs:
@@ -715,7 +725,17 @@ def create_app(
             raise HTTPException(status_code=503, detail=f"Ephemeris unavailable: {exc}") from exc
 
         ens_inputs, source_tc_ids = _load_ensemble_inputs(req.ensemble_ids, cutoff)
-        risk_cfg = RiskConfig.from_json(DEFAULT_RISK_CONFIG_PATH)
+        if req.margin_h > 0:
+            for ei in ens_inputs:
+                if isinstance(ei.arrays, dict) and "arrival_hours" in ei.arrays:
+                    ei.arrays["arrival_hours"] = ei.arrays["arrival_hours"] - req.margin_h
+        base_risk_cfg = RiskConfig.from_json(DEFAULT_RISK_CONFIG_PATH)
+        risk_cfg = RiskConfig(
+            **{
+                **base_risk_cfg.__dict__,
+                "disturbance_duration_h": req.disturbance_duration_h + req.margin_h,
+            }
+        )
         risk_series, _ = compute_hourly_risk(geom, cutoff, ensembles=ens_inputs, config=risk_cfg)
 
         if req.frozen_plan_id:
@@ -758,6 +778,8 @@ def create_app(
             "risk_aversion": req.risk_aversion,
             "seed": req.seed,
             "frozen_plan_id": req.frozen_plan_id,
+            "disturbance_duration_h": req.disturbance_duration_h,
+            "margin_h": req.margin_h,
             "as_of": resolved_as_of,
         }
         pid = "plan_" + _hash_payload(plan_hash_input)[:16]
@@ -905,11 +927,16 @@ def create_app(
         req: CreateRunRequest,
         x_replay_session: str | None = Header(default=None),
     ) -> dict[str, Any]:
-        resolved_as_of, _ = _resolve_as_of_and_session(req.as_of, x_replay_session)
+        sess_id = req.replay_session or x_replay_session
+        resolved_as_of, session = _resolve_as_of_and_session(req.as_of, sess_id)
         run_id = _new_id("run")
         rec = make_run_record(run_id, req.mission_id, resolved_as_of)
         _repo().put_run(rec)
-        _worker().submit(run_id, req.mission_id, resolved_as_of, req.model_dump(), _repo())
+        payload = req.model_dump()
+        if session is not None:
+            payload["obs_mode"] = session.metadata.get("obs_mode", "published")
+            payload["obs_latency_h"] = session.metadata.get("obs_latency_h", 2.0)
+        _worker().submit(run_id, req.mission_id, resolved_as_of, payload, _repo())
         return resolved_as_of, {"run_id": run_id, "status": "queued"}, {}
 
     @application.get("/runs/{run_id}")
@@ -917,7 +944,33 @@ def create_app(
         rec = _repo().get_run(run_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Run not found")
-        return rec.model_dump()
+        d = rec.model_dump()
+        res = rec.result or {}
+        d["plan_id"] = res.get("plan_id")
+        d["rendered_brief"] = res.get("rendered_brief")
+        return d
+
+    @application.get("/runs/{run_id}/events")
+    def get_run_events(run_id: str, after_seq: int = Query(default=0, ge=0)) -> dict[str, Any]:
+        rec = _repo().get_run(run_id)
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Run not found")
+        events = _repo().list_run_events(run_id, after_seq=after_seq)
+        return {"run_id": run_id, "events": [e.model_dump() for e in events], "count": len(events)}
+
+    @application.get("/runs/{run_id}/stream")
+    def stream_run_events(run_id: str, after_seq: int = Query(default=0, ge=0)) -> StreamingResponse:
+        rec = _repo().get_run(run_id)
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Run not found")
+
+        def _gen():
+            for ev in _repo().list_run_events(run_id, after_seq=after_seq):
+                yield f"id: {ev.seq}\nevent: run_event\ndata: {json.dumps(ev.model_dump())}\n\n"
+            cur = _repo().get_run(run_id)
+            yield f"event: status\ndata: {json.dumps({'run_id': run_id, 'status': cur.status if cur else 'unknown'})}\n\n"
+
+        return StreamingResponse(_gen(), media_type="text/event-stream")
 
     @application.post("/replay")
     @audited_tool("create_replay")

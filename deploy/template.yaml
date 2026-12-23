@@ -158,6 +158,19 @@ Resources:
       KeySchema:
         - { AttributeName: run_id, KeyType: HASH }
 
+  RunEventTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${TablePrefix}run_event
+      BillingMode: PROVISIONED
+      ProvisionedThroughput: { ReadCapacityUnits: !Ref ReadCapacityUnits, WriteCapacityUnits: !Ref WriteCapacityUnits }
+      AttributeDefinitions:
+        - { AttributeName: run_id, AttributeType: S }
+        - { AttributeName: seq, AttributeType: N }
+      KeySchema:
+        - { AttributeName: run_id, KeyType: HASH }
+        - { AttributeName: seq, KeyType: RANGE }
+
   EnsembleMetadataTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -223,6 +236,7 @@ Resources:
                 - !Sub ${ToolCallTable.Arn}/index/by_plan_id
                 - !GetAtt PlanStatusEventTable.Arn
                 - !GetAtt ApprovalTable.Arn
+                - !GetAtt RunEventTable.Arn
             - Effect: Allow
               Action:
                 - lambda:InvokeFunction
@@ -236,6 +250,7 @@ Resources:
                 - !GetAtt ToolCallTable.Arn
                 - !GetAtt PlanStatusEventTable.Arn
                 - !GetAtt ApprovalTable.Arn
+                - !GetAtt RunEventTable.Arn
     Metadata:
       Dockerfile: deploy/Dockerfile
       DockerContext: ..

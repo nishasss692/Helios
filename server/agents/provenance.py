@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-TOKEN_RE = re.compile(r"\{\{\s*(tc_[A-Za-z0-9]+)\.([A-Za-z0-9_.]+)\s*\}\}")
+TOKEN_RE = re.compile(r"\{\{\s*(tc_[A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)\s*\}\}")
 LIST_MARKER_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+", re.MULTILINE)
 NUMBER_RE = re.compile(r"(?<![\w.])[-+]?\d+(?:[.,]\d+)*%?")
 
@@ -23,7 +23,10 @@ def check_provenance(brief: str) -> list[str]:
 
 def _resolve(obj: Any, path: str) -> Any:
     cur = obj
-    for part in path.split("."):
+    parts = path.split(".")
+    if parts and parts[0] == "result" and isinstance(cur, dict) and "result" not in cur:
+        parts = parts[1:]
+    for part in parts:
         if isinstance(cur, dict) and part in cur:
             cur = cur[part]
         elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):

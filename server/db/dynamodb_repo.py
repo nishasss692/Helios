@@ -16,6 +16,7 @@ from .repository import (
     PlanRecord,
     PlanStatusEventRecord,
     ReplaySessionRecord,
+    RunEventRecord,
     RunRecord,
     ToolCallRecord,
 )
@@ -136,6 +137,18 @@ class DynamoDBRepository:
                 "TableName": f"{self._prefix}run",
                 "KeySchema": [{"AttributeName": "run_id", "KeyType": "HASH"}],
                 "AttributeDefinitions": [{"AttributeName": "run_id", "AttributeType": "S"}],
+                "ProvisionedThroughput": PROVISIONED_THROUGHPUT,
+            },
+            {
+                "TableName": f"{self._prefix}run_event",
+                "KeySchema": [
+                    {"AttributeName": "run_id", "KeyType": "HASH"},
+                    {"AttributeName": "seq", "KeyType": "RANGE"},
+                ],
+                "AttributeDefinitions": [
+                    {"AttributeName": "run_id", "AttributeType": "S"},
+                    {"AttributeName": "seq", "AttributeType": "N"},
+                ],
                 "ProvisionedThroughput": PROVISIONED_THROUGHPUT,
             },
             {
@@ -299,6 +312,26 @@ class DynamoDBRepository:
             ExpressionAttributeNames=names,
             ExpressionAttributeValues=vals,
         )
+
+    # Audit: run_event (write-once)
+    def put_run_event(self, record: RunEventRecord) -> None:
+        item = _to_ddb(record.model_dump())
+        try:
+            self._t("run_event").put_item(
+                Item=item,
+                ConditionExpression="attribute_not_exists(run_id) AND attribute_not_exists(seq)",
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise AuditImmutableError(f"run_event ({record.run_id}, {record.seq}) already exists.") from exc
+            raise
+
+    def list_run_events(self, run_id: str, after_seq: int = 0) -> list[RunEventRecord]:
+        resp = self._t("run_event").query(
+            KeyConditionExpression=Key("run_id").eq(run_id) & Key("seq").gt(after_seq),
+            ScanIndexForward=True,
+        )
+        return [RunEventRecord(**_from_ddb(i)) for i in resp.get("Items", [])]
 
     # ensemble_metadata
     def put_ensemble_metadata(self, record: EnsembleMetadataRecord) -> None:

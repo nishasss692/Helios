@@ -44,7 +44,7 @@ from core.physics.ensemble import (
     run_cme_ensemble,
     solve_target_arrival_geometry,
 )
-from core.physics.geometry import GeometryConfig, compute_geometry_series
+from core.physics.geometry import GeometryConfig, earth_link_geometry
 from core.physics.matching import match_cmes_and_shocks
 from core.risk_scheduler import EnsembleRiskInput, RiskConfig
 
@@ -203,18 +203,7 @@ def _load_year_events(
 
 
 def _earth_geometry(start: datetime, end: datetime):
-    g_raw = compute_geometry_series("mars-demo", start, end, GeometryConfig(step_minutes=60))
-    n = len(g_raw.timestamps)
-    return g_raw.model_copy(
-        update={
-            "mission_id": "earth-demo",
-            "sep_angle_deg": [180.0] * n,
-            "light_time_s": [5.0] * n,
-            "occluded": [False] * n,
-            "station_visible": {"dss-a": [True] * n},
-            "conjunction_windows": [],
-        }
-    )
+    return earth_link_geometry(start, end, config=GeometryConfig(step_minutes=60), mission_id="earth-demo")
 
 
 def _arrival_anchor_h(ev: CalibrationEvent, cfg: EnsembleConfig) -> float:

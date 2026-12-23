@@ -26,6 +26,7 @@ cp .env.example .env
 make test                        # offline; must pass before every PR
 make api                         # FastAPI on :8000  (GET /health)
 python -m scripts.demo_api_replay # Offline API replay demo (2023-11-22 CME, synthetic queue)
+python -m scripts.demo_agent_run  # Offline full agent-crew replay demo (RecordedLLM/RuleLLM)
 cd frontend && npm install && npm run dev   # UI on :5173, proxies /api -> :8000
 ```
 

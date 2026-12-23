@@ -84,6 +84,18 @@ class RunRecord(BaseModel):
     updated_at: str = Field(default_factory=utc_now_iso)
 
 
+class RunEventRecord(BaseModel):
+    run_id: str
+    seq: int
+    agent: str
+    state: str
+    input_hash: str
+    output: dict[str, Any] = Field(default_factory=dict)
+    tool_call_ids: list[str] = Field(default_factory=list)
+    duration_ms: float = 0.0
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
 class EnsembleMetadataRecord(BaseModel):
     ensemble_id: str
     cme_id: str
@@ -138,6 +150,10 @@ class HeliosRepository(Protocol):
         result: dict[str, Any] | None = None,
         error: str | None = None,
     ) -> None: ...
+
+    # Audit: run_event (write-once)
+    def put_run_event(self, record: RunEventRecord) -> None: ...
+    def list_run_events(self, run_id: str, after_seq: int = 0) -> list[RunEventRecord]: ...
 
     # ensemble_metadata
     def put_ensemble_metadata(self, record: EnsembleMetadataRecord) -> None: ...

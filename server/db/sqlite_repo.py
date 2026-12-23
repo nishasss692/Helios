@@ -15,6 +15,7 @@ from .repository import (
     PlanRecord,
     PlanStatusEventRecord,
     ReplaySessionRecord,
+    RunEventRecord,
     RunRecord,
     ToolCallRecord,
 )
@@ -105,6 +106,19 @@ class SQLiteRepository:
                     error TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS run_event (
+                    run_id TEXT NOT NULL,
+                    seq INTEGER NOT NULL,
+                    agent TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    input_hash TEXT NOT NULL,
+                    output_json TEXT NOT NULL,
+                    tool_call_ids_json TEXT NOT NULL,
+                    duration_ms REAL NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (run_id, seq)
                 );
 
                 CREATE TABLE IF NOT EXISTS ensemble_metadata (
@@ -433,6 +447,53 @@ class SQLiteRepository:
                 ),
             )
             self._conn.commit()
+
+    # Audit: run_event (write-once)
+    def put_run_event(self, record: RunEventRecord) -> None:
+        with self._lock:
+            try:
+                self._conn.execute(
+                    """
+                    INSERT INTO run_event
+                    (run_id, seq, agent, state, input_hash, output_json, tool_call_ids_json, duration_ms, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        record.run_id,
+                        record.seq,
+                        record.agent,
+                        record.state,
+                        record.input_hash,
+                        json.dumps(record.output),
+                        json.dumps(record.tool_call_ids),
+                        record.duration_ms,
+                        record.created_at,
+                    ),
+                )
+                self._conn.commit()
+            except sqlite3.IntegrityError as exc:
+                raise AuditImmutableError(f"run_event ({record.run_id}, {record.seq}) already exists.") from exc
+
+    def list_run_events(self, run_id: str, after_seq: int = 0) -> list[RunEventRecord]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM run_event WHERE run_id = ? AND seq > ? ORDER BY seq ASC",
+                (run_id, after_seq),
+            ).fetchall()
+        return [
+            RunEventRecord(
+                run_id=r["run_id"],
+                seq=int(r["seq"]),
+                agent=r["agent"],
+                state=r["state"],
+                input_hash=r["input_hash"],
+                output=json.loads(r["output_json"]),
+                tool_call_ids=json.loads(r["tool_call_ids_json"]),
+                duration_ms=float(r["duration_ms"]),
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
 
     # ensemble_metadata
     def put_ensemble_metadata(self, record: EnsembleMetadataRecord) -> None:

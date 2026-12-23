@@ -1,0 +1,49 @@
+{
+  "config_version": "redteam-v0",
+  "derived_from": "2022 TRAIN 1-to-1 Earth hits (n=33, priors-v1.1, seed=0..32)",
+  "early_arrival_shift_h": -14.81,
+  "early_arrival_rationale": "5th percentile of (obs_arrival_time - ensemble_median_arrival_time) on 2022 TRAIN Earth hits (n=33)",
+  "default_disturbance_duration_h": 24.0,
+  "extended_disturbance_duration_h": 36.0,
+  "speed_multiplier": 1.2,
+  "scenarios": [
+    {
+      "id": "early_arrival",
+      "description": "Shock arrives at ensemble_median + early_arrival_shift_h (-14.81h, 2022 p05 residual)",
+      "kind": "shift_from_median",
+      "shift_h": -14.81,
+      "duration_h": 24.0
+    },
+    {
+      "id": "earliest_ensemble_member",
+      "description": "Shock arrives at the earliest hit member arrival time (or p05 if hit_prob=0)",
+      "kind": "earliest_member",
+      "duration_h": 24.0
+    },
+    {
+      "id": "faster_cme_20pct",
+      "description": "CME speed +20% (transit time scaled by 1/1.20)",
+      "kind": "speed_scale",
+      "speed_multiplier": 1.2,
+      "duration_h": 24.0
+    },
+    {
+      "id": "no_observation",
+      "description": "No shock observation available; wide 36h uncertainty window centered on median",
+      "kind": "centered_window",
+      "duration_h": 36.0
+    },
+    {
+      "id": "station_outage_busiest_window",
+      "description": "Ground station outage during the busiest scheduled hour(s) of the candidate plan",
+      "kind": "busiest_station_outage"
+    },
+    {
+      "id": "disturbance_36h",
+      "description": "True disturbance lasts 36h while the plan assumed 24h",
+      "kind": "shift_from_median",
+      "shift_h": 0.0,
+      "duration_h": 36.0
+    }
+  ]
+}
