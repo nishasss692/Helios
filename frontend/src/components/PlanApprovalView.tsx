@@ -29,7 +29,7 @@ export function PlanApprovalView({
     diffVsPrior && "result" in diffVsPrior
       ? (diffVsPrior as unknown as { result: PlanDiffResult }).result
       : diffVsPrior;
-  const changedJobs = resolvedDiff?.diff?.changed ?? [];
+  const changedJobs = resolvedDiff?.changed_jobs ?? [];
 
   const toggleRisk = (id: string) => {
     setAcknowledgedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -114,7 +114,7 @@ export function PlanApprovalView({
         ) : (
           <div style={{ fontSize: 13 }}>
             <div style={{ marginBottom: 6 }}>
-              Comparing <code>{resolvedDiff.plan_id}</code> vs <code>{resolvedDiff.against_plan_id}</code>
+              Comparing <code>{resolvedDiff.plan_id}</code> vs <code>{resolvedDiff.against}</code>
             </div>
             {changedJobs.length === 0 ? (
               <div style={{ color: "#94a3b8" }}>No window or loss changes.</div>
@@ -122,11 +122,22 @@ export function PlanApprovalView({
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {changedJobs.map((c) => (
                   <li key={c.job_id}>
-                    <strong>{c.job_id}</strong>: window {formatUtc(c.window_start[0])} → {formatUtc(c.window_start[1])},
-                    loss {c.loss_prob[0]?.toFixed(4) ?? "n/a"} → {c.loss_prob[1]?.toFixed(4) ?? "n/a"}
+                    <strong>{c.job_id}</strong>: window {formatUtc(c.before.window_start)} →{" "}
+                    {formatUtc(c.after.window_start)}, loss{" "}
+                    {c.before.loss_prob != null ? c.before.loss_prob.toFixed(4) : "n/a"} →{" "}
+                    {c.after.loss_prob != null ? c.after.loss_prob.toFixed(4) : "n/a"}
                   </li>
                 ))}
               </ul>
+            )}
+            {(resolvedDiff.added_jobs?.length > 0 ||
+              resolvedDiff.removed_jobs?.length > 0 ||
+              resolvedDiff.newly_infeasible?.length > 0) && (
+              <div style={{ marginTop: 6, color: "#cbd5e1", fontSize: 12 }}>
+                Added: {resolvedDiff.added_jobs?.join(", ") || "none"} · Removed:{" "}
+                {resolvedDiff.removed_jobs?.join(", ") || "none"} · Newly infeasible:{" "}
+                {resolvedDiff.newly_infeasible?.join(", ") || "none"}
+              </div>
             )}
           </div>
         )}

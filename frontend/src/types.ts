@@ -182,22 +182,25 @@ export interface ToolCallRecord {
   created_at: string;
 }
 
+export interface PlanDiffEntry {
+  action?: string | null;
+  window_start?: string | null;
+  window_end?: string | null;
+  loss_prob?: number | null;
+  risk_value?: number | null;
+}
+
 export interface PlanDiffResult {
   plan_id: string;
-  against_plan_id: string;
-  diff: {
-    changed: Array<{
-      job_id: string;
-      action: [string | null, string | null];
-      window_start: [string | null, string | null];
-      window_end: [string | null, string | null];
-      loss_prob: [number | null, number | null];
-      risk_value: [number | null, number | null];
-    }>;
-    added: string[];
-    removed: string[];
-    newly_infeasible: string[];
-  };
+  against: string;
+  changed_jobs: Array<{
+    job_id: string;
+    before: PlanDiffEntry;
+    after: PlanDiffEntry;
+  }>;
+  added_jobs: string[];
+  removed_jobs: string[];
+  newly_infeasible: string[];
 }
 
 export interface ResultsPayload {
