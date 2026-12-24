@@ -80,13 +80,16 @@ export default function App({ initialData }: AppProps) {
       {/* Always-visible safety & provenance banner */}
       <header role="banner" className="helios-banner">
         <div className="helios-brand">
-          <span className="helios-brand-mark">☀ HELIOS</span>
+          <span className="helios-brand-mark">◈ HELIOS OPS</span>
           <span>
             Synthetic jobs. Heuristic risk weights. Mode: <code>{obsMode}</code>. Replay clock:{" "}
             <code>{formatUtc(clock)}</code>.
           </span>
-          {isDemoMode() && <span className="helios-pill">DEMO MODE (static)</span>}
         </div>
+        {isDemoMode() && <span className="helios-pill">STATIC DEMO MODE</span>}
+      </header>
+
+      <aside className="helios-sidebar">
         <nav role="tablist" aria-label="HELIOS views" className="helios-tabs">
           {TABS.map((t, idx) => {
             const selected = activeTab === t.id;
@@ -99,8 +102,12 @@ export default function App({ initialData }: AppProps) {
                 className="helios-tab"
                 onClick={() => setActiveTab(t.id)}
                 onKeyDown={(e) => {
-                  if (e.key === "ArrowRight") setActiveTab(TABS[(idx + 1) % TABS.length].id);
-                  if (e.key === "ArrowLeft") setActiveTab(TABS[(idx - 1 + TABS.length) % TABS.length].id);
+                  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                    setActiveTab(TABS[(idx + 1) % TABS.length].id);
+                  }
+                  if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                    setActiveTab(TABS[(idx - 1 + TABS.length) % TABS.length].id);
+                  }
                 }}
               >
                 {t.label}
@@ -108,7 +115,14 @@ export default function App({ initialData }: AppProps) {
             );
           })}
         </nav>
-      </header>
+
+        <div className="helios-sidebar-meta">
+          <div style={{ color: "#f59e0b", fontWeight: 700, marginBottom: 4 }}>MISSION TELEMETRY</div>
+          <div>CME: <span className="mono">{data?.manifest.cme_id ?? "n/a"}</span></div>
+          <div>Mode: <span className="mono">{obsMode}</span></div>
+          <div>Clock: <span className="mono">{formatUtc(clock)}</span></div>
+        </div>
+      </aside>
 
       <main className="helios-main">
         {error && (

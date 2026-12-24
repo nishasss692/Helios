@@ -283,25 +283,29 @@ export function TimelineView({
 }
 
 const panelStyle: React.CSSProperties = {
-  background: "#0f172a",
+  background: "#0b0f17",
   border: "1px solid #1e293b",
-  borderRadius: 8,
-  padding: 14,
-  marginBottom: 12,
+  borderTop: "2px solid rgba(34, 211, 238, 0.35)",
+  borderRadius: 6,
+  padding: 16,
+  marginBottom: 14,
 };
 
 const h3Style: React.CSSProperties = {
-  margin: "0 0 10px 0",
-  fontSize: 15,
-  color: "#f8fafc",
+  margin: "0 0 12px 0",
+  fontSize: 13.5,
+  fontWeight: 700,
+  textTransform: "uppercase",
+  letterSpacing: "0.06em",
+  color: "#22d3ee",
 };
 
 const btnStyle: React.CSSProperties = {
-  background: "#020617",
-  color: "#e2e8f0",
+  background: "#111827",
+  color: "#f8fafc",
   border: "1px solid #334155",
-  borderRadius: 6,
-  padding: "5px 10px",
+  borderRadius: 4,
+  padding: "6px 11px",
   cursor: "pointer",
   fontSize: 12,
 };

@@ -230,29 +230,37 @@ export function PlanApprovalView({
 }
 
 const panelStyle: React.CSSProperties = {
-  background: "#0f172a",
+  background: "#0b0f17",
   border: "1px solid #1e293b",
-  borderRadius: 8,
-  padding: 14,
-  marginBottom: 12,
+  borderTop: "2px solid rgba(34, 211, 238, 0.35)",
+  borderRadius: 6,
+  padding: 16,
+  marginBottom: 14,
 };
-const h3Style: React.CSSProperties = { margin: "0 0 10px 0", fontSize: 15, color: "#f8fafc" };
+const h3Style: React.CSSProperties = {
+  margin: "0 0 12px 0",
+  fontSize: 13.5,
+  fontWeight: 700,
+  textTransform: "uppercase",
+  letterSpacing: "0.06em",
+  color: "#22d3ee",
+};
 const tableStyle: React.CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 12 };
 const thStyle: React.CSSProperties = { textAlign: "left", padding: "6px 8px", borderBottom: "1px solid #334155", color: "#94a3b8" };
 const tdStyle: React.CSSProperties = { padding: "6px 8px", borderBottom: "1px solid #1e293b" };
 const labelStyle: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "#cbd5e1" };
 const inputStyle: React.CSSProperties = {
-  background: "#020617",
+  background: "#06070a",
   color: "#f8fafc",
   border: "1px solid #334155",
-  borderRadius: 6,
-  padding: "6px 8px",
+  borderRadius: 4,
+  padding: "7px 9px",
   fontSize: 13,
 };
 const btnStyle: React.CSSProperties = {
-  background: "#020617",
+  background: "#111827",
   border: "1px solid #334155",
-  borderRadius: 6,
+  borderRadius: 4,
   padding: "7px 14px",
   cursor: "pointer",
   fontSize: 13,
