@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8000:8000"
+    environment:
+      HELIOS_DB_BACKEND: sqlite
+      HELIOS_SQLITE_PATH: /app/data/db/helios.sqlite
+      HELIOS_ARTIFACTS_DIR: /app/data/artifacts
+      HELIOS_SNAPSHOT_DIR: /app/data/snapshots/day1
+      HELIOS_SNAPSHOT_FILENAME: day1_fixture.json
+      HELIOS_APPROVER_TOKEN: ${HELIOS_APPROVER_TOKEN:-dev-approver-token}
+    volumes:
+      - helios_db:/app/data/db
+      - helios_artifacts:/app/data/artifacts
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_DEMO_MODE: ${VITE_DEMO_MODE:-0}
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  helios_db:
+  helios_artifacts:

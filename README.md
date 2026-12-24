@@ -189,7 +189,17 @@ npm test
 npx playwright test
 ```
 
-### 5. AWS Deployment Guides (Optional)
+### 5. Docker Containers (Backend + Frontend)
+
+```powershell
+# Build and start backend (:8000) and nginx frontend (:5173, proxying /api -> backend:8000)
+docker compose up --build
+```
+
+- Backend container: [Dockerfile.backend](Dockerfile.backend) (FastAPI/Uvicorn, `de440s.bsp`, `day1` snapshot, build-time `check_no_2024.py` guard)
+- Frontend container: [frontend/Dockerfile](frontend/Dockerfile) + [frontend/nginx.conf](frontend/nginx.conf) (Node 20 build -> `nginx:alpine`)
+
+### 6. AWS Deployment Guides (Optional)
 - **Backend (AWS SAM + Lambda + DynamoDB + S3):** [deploy/README.md](deploy/README.md)
 - **Frontend (Static S3 + CloudFront):** [deploy/frontend/README.md](deploy/frontend/README.md)
 

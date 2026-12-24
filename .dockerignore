@@ -1,0 +1,16 @@
+.git/
+.venv/
+__pycache__/
+*.pyc
+*.sqlite
+*.db
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+frontend/dist/
+data/raw/
+data/cache/
+data/snapshots/full/
+data/snapshots/train/
+data/ephemeris/
+docs/figures/
