@@ -74,18 +74,17 @@ export function PlanApprovalView({
         <code>HELIOS_APPROVER_TOKEN</code>). The approver token below is held in memory only.
       </div>
 
-      {/* Plan Windows */}
-      <div style={panelStyle}>
-        <h3 style={h3Style}>Plan Windows — {plan.plan_id} (status: {plan.status})</h3>
+      <div className="helios-card">
+        <h3>Plan Windows — {plan.plan_id} (status: {plan.status})</h3>
         <div style={{ overflowX: "auto" }}>
-          <table style={tableStyle}>
+          <table className="helios-table">
             <thead>
               <tr>
-                <th style={thStyle}>Job</th>
-                <th style={thStyle}>Action</th>
-                <th style={thStyle}>Window</th>
-                <th style={thStyle}>Loss Prob</th>
-                <th style={thStyle}>Risk Value</th>
+                <th>Job</th>
+                <th>Action</th>
+                <th>Window</th>
+                <th>Loss Prob</th>
+                <th>Risk Value</th>
               </tr>
             </thead>
             <tbody>
@@ -93,11 +92,11 @@ export function PlanApprovalView({
                 const vis = riskColorAndLabel(a.loss_prob ?? 0);
                 return (
                   <tr key={a.job_id}>
-                    <td style={tdStyle}><strong>{a.job_id}</strong></td>
-                    <td style={tdStyle}>{a.action}{a.high_risk_fallback ? " [HIGH-RISK FALLBACK]" : ""}</td>
-                    <td style={tdStyle}>{formatUtc(a.window_start)} .. {formatUtc(a.window_end)}</td>
-                    <td style={{ ...tdStyle, color: vis.color }}>{vis.icon} {a.loss_prob?.toFixed(4) ?? "n/a"}</td>
-                    <td style={tdStyle}>{a.risk_value?.toFixed(4) ?? "n/a"}</td>
+                    <td><strong>{a.job_id}</strong></td>
+                    <td>{a.action}{a.high_risk_fallback ? " [HIGH-RISK FALLBACK]" : ""}</td>
+                    <td className="mono">{formatUtc(a.window_start)} .. {formatUtc(a.window_end)}</td>
+                    <td className="mono" style={{ color: vis.color }}>{vis.icon} {a.loss_prob?.toFixed(4) ?? "n/a"}</td>
+                    <td className="mono">{a.risk_value?.toFixed(4) ?? "n/a"}</td>
                   </tr>
                 );
               })}

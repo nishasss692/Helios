@@ -76,32 +76,18 @@ export default function App({ initialData }: AppProps) {
   const obsMode = activeBundle?.obs_mode ?? data?.manifest.obs_mode ?? "latency";
 
   return (
-    <div style={{ minHeight: "100vh", background: "#05070d", color: "#e2e8f0", fontFamily: "system-ui, sans-serif" }}>
+    <div className="helios-shell">
       {/* Always-visible safety & provenance banner */}
-      <header
-        role="banner"
-        style={{
-          background: "#0f172a",
-          borderBottom: "1px solid #1e293b",
-          padding: "10px 18px",
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 10,
-        }}
-      >
-        <div style={{ fontSize: 13 }}>
-          <strong style={{ color: "#38bdf8", marginRight: 8 }}>HELIOS</strong>
-          Synthetic jobs. Heuristic risk weights. Mode: <code>{obsMode}</code>. Replay clock:{" "}
-          <code>{formatUtc(clock)}</code>.
-          {isDemoMode() && (
-            <span style={{ marginLeft: 8, padding: "2px 6px", borderRadius: 4, background: "#1e293b", fontSize: 11 }}>
-              DEMO MODE (static)
-            </span>
-          )}
+      <header role="banner" className="helios-banner">
+        <div className="helios-brand">
+          <span className="helios-brand-mark">☀ HELIOS</span>
+          <span>
+            Synthetic jobs. Heuristic risk weights. Mode: <code>{obsMode}</code>. Replay clock:{" "}
+            <code>{formatUtc(clock)}</code>.
+          </span>
+          {isDemoMode() && <span className="helios-pill">DEMO MODE (static)</span>}
         </div>
-        <nav role="tablist" aria-label="HELIOS views" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <nav role="tablist" aria-label="HELIOS views" className="helios-tabs">
           {TABS.map((t, idx) => {
             const selected = activeTab === t.id;
             return (
@@ -110,20 +96,11 @@ export default function App({ initialData }: AppProps) {
                 role="tab"
                 type="button"
                 aria-selected={selected}
+                className="helios-tab"
                 onClick={() => setActiveTab(t.id)}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowRight") setActiveTab(TABS[(idx + 1) % TABS.length].id);
                   if (e.key === "ArrowLeft") setActiveTab(TABS[(idx - 1 + TABS.length) % TABS.length].id);
-                }}
-                style={{
-                  background: selected ? "#0284c7" : "#020617",
-                  color: selected ? "#ffffff" : "#cbd5e1",
-                  border: `1px solid ${selected ? "#38bdf8" : "#334155"}`,
-                  borderRadius: 6,
-                  padding: "6px 12px",
-                  cursor: "pointer",
-                  fontSize: 13,
-                  fontWeight: selected ? 700 : 500,
                 }}
               >
                 {t.label}
@@ -133,19 +110,9 @@ export default function App({ initialData }: AppProps) {
         </nav>
       </header>
 
-      <main style={{ maxWidth: 1200, margin: "0 auto", padding: 16 }}>
+      <main className="helios-main">
         {error && (
-          <div
-            role="alert"
-            style={{
-              padding: 12,
-              borderRadius: 8,
-              background: "rgba(239, 68, 68, 0.16)",
-              border: "1px solid #ef4444",
-              color: "#fecaca",
-              marginBottom: 12,
-            }}
-          >
+          <div role="alert" className="helios-alert-error">
             {error}
           </div>
         )}

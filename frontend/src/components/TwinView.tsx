@@ -391,6 +391,8 @@ export function TwinView({
 
   const rIdx = findNearestIndex(riskMars.hours, clock);
   const marsRisk = riskMars.r_total[rIdx] ?? 0;
+  const sepAngleDeg = geometryMars.sep_angle_deg?.[gIdx];
+  const lightTimeMin = geometryMars.light_time_s?.[gIdx] != null ? geometryMars.light_time_s[gIdx] / 60 : null;
   const riskVis = riskColorAndLabel(marsRisk);
 
   const cmeRadius = useMemo(
@@ -410,40 +412,41 @@ export function TwinView({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 12 }}>
         <button
           type="button"
+          className="helios-btn"
           onClick={() => setScaleMode(scaleMode === "compressed" ? "linear" : "compressed")}
-          style={btnStyle}
         >
           Distance scale: <strong>{scaleMode}</strong>
         </button>
         <button
           type="button"
+          className="helios-btn"
           onClick={() => setEnsMode(ensMode === "prior" ? "posterior" : "prior")}
           disabled={!hasPosterior}
-          style={btnStyle}
         >
           Ensemble: <strong>{usePosterior ? "Posterior (assimilated)" : "Prior"}</strong>
           {!hasPosterior ? " (no observation at clock)" : ""}
         </button>
-        <button type="button" onClick={() => setForce2D(!force2D)} style={btnStyle}>
+        <button type="button" className="helios-btn" onClick={() => setForce2D(!force2D)}>
           Renderer: <strong>{show3D ? "3D WebGL" : "2D SVG"}</strong>
         </button>
         {show3D && (
           <button
             type="button"
+            className="helios-btn"
             onClick={() => setCameraPreset(cameraPreset === "perspective" ? "top" : "perspective")}
-            style={btnStyle}
           >
             Camera: <strong>{cameraPreset === "perspective" ? "3D Ecliptic" : "Top-Down"}</strong>
           </button>
         )}
         <span
           style={{
-            padding: "4px 10px",
-            borderRadius: 6,
+            padding: "5px 11px",
+            borderRadius: 7,
             background: occluded ? "rgba(100,116,139,0.25)" : riskVis.bg,
             border: `1px solid ${occluded ? "#64748b" : riskVis.color}`,
             color: occluded ? "#cbd5e1" : riskVis.color,
-            fontSize: 13,
+            fontSize: 12.5,
+            fontWeight: 600,
           }}
         >
           {occluded
@@ -453,7 +456,14 @@ export function TwinView({
       </div>
 
       {show3D ? (
-        <div style={{ height: 440, borderRadius: 8, overflow: "hidden", border: "1px solid #1e293b", background: "#03060d" }}>
+        <div className="helios-twin-stage">
+          <div className="helios-twin-legend">
+            <span><span style={{ color: "#fbbf24" }}>●</span> Sun</span>
+            <span><span style={{ color: "#38bdf8" }}>●</span> Earth & Moon</span>
+            <span><span style={{ color: "#fb7185" }}>●</span> Mars</span>
+            <span><span style={{ color: "#7dd3fc" }}>▲</span> CME p05/p50/p95</span>
+            <span>• {activePoints.length} Ensemble Members</span>
+          </div>
           <Canvas
             key={cameraPreset}
             camera={{ position: camPos, fov: 46 }}
@@ -559,49 +569,36 @@ export function TwinView({
         />
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10, marginTop: 12 }}>
-        <div style={cardStyle}>
-          <div style={mutedLabel}>Active Ensemble</div>
-          <div><strong>{activeEns.ensemble_id}</strong> ({usePosterior ? "Posterior" : "Prior"})</div>
-          <div>Hit prob: {(activeEns.hit_prob * 100).toFixed(1)}% · ESS: {activeEns.ess ? activeEns.ess.toFixed(1) : "n/a (prior)"}</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginTop: 14 }}>
+        <div className="helios-card" style={{ marginBottom: 0 }}>
+          <div className="helios-eyebrow">Active Ensemble</div>
+          <div><code>{activeEns.ensemble_id}</code> ({usePosterior ? "Posterior" : "Prior"})</div>
+          <div style={{ marginTop: 4, color: "#cbd5e1" }}>
+            Hit prob: <strong>{(activeEns.hit_prob * 100).toFixed(1)}%</strong> · ESS:{" "}
+            <strong>{activeEns.ess ? activeEns.ess.toFixed(1) : "n/a (prior)"}</strong>
+          </div>
         </div>
-        <div style={cardStyle}>
-          <div style={mutedLabel}>CME Front Radius @ {formatUtc(clock)}</div>
-          <div>p05 / p50 / p95 (AU): {cmeRadius ? `${cmeRadius.p05.toFixed(2)} / ${cmeRadius.p50.toFixed(2)} / ${cmeRadius.p95.toFixed(2)}` : "n/a"}</div>
-          <div>Dir lon={lonDeg}°, lat={latDeg}°, half-angle={halfAngleDeg}°</div>
+        <div className="helios-card" style={{ marginBottom: 0 }}>
+          <div className="helios-eyebrow">CME Front & Geometry @ {formatUtc(clock)}</div>
+          <div>
+            p05 / p50 / p95 (AU):{" "}
+            <strong className="mono">
+              {cmeRadius ? `${cmeRadius.p05.toFixed(2)} / ${cmeRadius.p50.toFixed(2)} / ${cmeRadius.p95.toFixed(2)}` : "n/a"}
+            </strong>
+          </div>
+          <div style={{ marginTop: 4, color: "#cbd5e1" }}>
+            Dir lon={lonDeg}°, lat={latDeg}°, w/2={halfAngleDeg}°
+            {sepAngleDeg != null && ` · SEP=${sepAngleDeg.toFixed(1)}°`}
+            {lightTimeMin != null && ` · OWLT=${lightTimeMin.toFixed(1)}m`}
+          </div>
         </div>
-        <div style={cardStyle}>
-          <div style={mutedLabel}>Arrival Quantiles (Earth)</div>
-          <div>p05: {formatUtc(activeEns.quantiles_arrival.p05)}</div>
-          <div>p50: {formatUtc(activeEns.quantiles_arrival.p50)}</div>
-          <div>p95: {formatUtc(activeEns.quantiles_arrival.p95)}</div>
+        <div className="helios-card" style={{ marginBottom: 0 }}>
+          <div className="helios-eyebrow">Arrival Quantiles (Earth)</div>
+          <div className="mono" style={{ fontSize: 12 }}>p05: {formatUtc(activeEns.quantiles_arrival.p05)}</div>
+          <div className="mono" style={{ fontSize: 12 }}>p50: {formatUtc(activeEns.quantiles_arrival.p50)}</div>
+          <div className="mono" style={{ fontSize: 12 }}>p95: {formatUtc(activeEns.quantiles_arrival.p95)}</div>
         </div>
       </div>
     </section>
   );
 }
-
-const btnStyle: React.CSSProperties = {
-  background: "#0f172a",
-  color: "#e2e8f0",
-  border: "1px solid #334155",
-  borderRadius: 6,
-  padding: "6px 12px",
-  cursor: "pointer",
-  fontSize: 13,
-};
-
-const cardStyle: React.CSSProperties = {
-  background: "#0f172a",
-  border: "1px solid #1e293b",
-  borderRadius: 8,
-  padding: 12,
-  fontSize: 13,
-};
-
-const mutedLabel: React.CSSProperties = {
-  color: "#94a3b8",
-  fontSize: 11,
-  textTransform: "uppercase",
-  marginBottom: 4,
-};
