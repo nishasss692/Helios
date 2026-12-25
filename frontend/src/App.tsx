@@ -38,7 +38,7 @@ export default function App({ initialData }: AppProps) {
   const [scaleMode, setScaleMode] = useState<DistanceScaleMode>("compressed");
   const [ensMode, setEnsMode] = useState<"prior" | "posterior">("prior");
   const [force2D, setForce2D] = useState<boolean>(false);
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("console");
   const [revealTruth, setRevealTruth] = useState<boolean>(false);
   const [playing, setPlaying] = useState<boolean>(false);
@@ -156,10 +156,15 @@ export default function App({ initialData }: AppProps) {
       {/* Minimal Top Glass HUD Bar */}
       <header role="banner" className="hud-topbar">
         <div className="hud-brand">
-          <span className="hud-logo">☀ HELIOS</span>
+          <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15, marginRight: 6 }}>
+            <span className="hud-logo">SOLAR SYSTEM DIGITAL TWIN</span>
+            <span style={{ fontSize: 9.5, letterSpacing: "0.08em", color: "#94a3b8" }}>
+              REAL-TIME SIMULATION: SUN · EARTH · MARS
+            </span>
+          </div>
           <span className="hud-badge hud-badge-amber">Synthetic jobs</span>
           <span className="hud-badge hud-badge-cyan">{obsMode}</span>
-          <span style={{ color: "#94a3b8", fontSize: 11.5 }}>
+          <span style={{ color: "#94a3b8", fontSize: 11 }}>
             Synthetic jobs. Heuristic risk weights. Mode: <code>{obsMode}</code>. Replay clock:{" "}
             <code style={{ color: "#e2e8f0" }}>{formatUtc(clock)}</code>.
           </span>
@@ -167,6 +172,41 @@ export default function App({ initialData }: AppProps) {
         </div>
 
         <div className="hud-controls-row">
+          <nav role="tablist" aria-label="HELIOS views" className="hud-seg">
+            {DRAWER_TABS.map((t, idx) => {
+              const selected = drawerOpen && drawerTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={selected}
+                  className={`hud-seg-btn ${selected ? "active" : ""}`}
+                  onClick={() => {
+                    if (drawerOpen && drawerTab === t.id) {
+                      setDrawerOpen(false);
+                    } else {
+                      setDrawerTab(t.id);
+                      setDrawerOpen(true);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowRight") {
+                      setDrawerTab(DRAWER_TABS[(idx + 1) % DRAWER_TABS.length].id);
+                      setDrawerOpen(true);
+                    }
+                    if (e.key === "ArrowLeft") {
+                      setDrawerTab(DRAWER_TABS[(idx - 1 + DRAWER_TABS.length) % DRAWER_TABS.length].id);
+                      setDrawerOpen(true);
+                    }
+                  }}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </nav>
+
           <div className="hud-seg" role="group" aria-label="Ensemble prior or posterior">
             <button
               type="button"
@@ -218,14 +258,6 @@ export default function App({ initialData }: AppProps) {
               2D
             </button>
           </div>
-
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={() => setDrawerOpen(!drawerOpen)}
-          >
-            {drawerOpen ? "Hide Ops" : "Ops Drawer"}
-          </button>
         </div>
       </header>
 
@@ -380,37 +412,18 @@ export default function App({ initialData }: AppProps) {
       {data && activeBundle && drawerOpen && (
         <aside className="hud-ops-drawer" aria-label="Mission Operations">
           <div style={{ padding: "10px 12px", borderBottom: "1px solid rgba(148,163,184,0.16)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <strong style={{ fontSize: 13 }}>Mission Operations</strong>
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <span className={`hud-badge ${activeBundle.run.result.verifier?.passed ? "hud-badge-green" : "hud-badge-amber"}`}>
                   {activeBundle.run.result.verifier?.passed ? "VERIFIER PASS" : "VERIFIER FAIL"}
                 </span>
                 <span style={{ fontSize: 11, color: "#94a3b8" }}>{activeBundle.run.status}</span>
+                <button type="button" className="hud-btn" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => setDrawerOpen(false)}>
+                  ×
+                </button>
               </div>
             </div>
-            <nav role="tablist" aria-label="HELIOS views" className="hud-seg" style={{ width: "100%", display: "flex" }}>
-              {DRAWER_TABS.map((t, idx) => {
-                const selected = drawerTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    role="tab"
-                    type="button"
-                    aria-selected={selected}
-                    className={`hud-seg-btn ${selected ? "active" : ""}`}
-                    style={{ flex: 1, fontSize: 11, padding: "5px 4px" }}
-                    onClick={() => setDrawerTab(t.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowRight") setDrawerTab(DRAWER_TABS[(idx + 1) % DRAWER_TABS.length].id);
-                      if (e.key === "ArrowLeft") setDrawerTab(DRAWER_TABS[(idx - 1 + DRAWER_TABS.length) % DRAWER_TABS.length].id);
-                    }}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </nav>
           </div>
 
           <div className="hud-ops-body">

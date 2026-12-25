@@ -38,75 +38,91 @@ interface TwinViewProps {
   force2D: boolean;
 }
 
-function Starfield({ count = 1200 }: { count?: number }) {
-  const ref = useRef<THREE.Points>(null);
-  const { positions, colors } = useMemo(() => {
-    const pos = new Float32Array(count * 3);
-    const col = new Float32Array(count * 3);
-    const palette = [
-      new THREE.Color("#e0f2fe"),
-      new THREE.Color("#fde68a"),
-      new THREE.Color("#ddd6fe"),
-      new THREE.Color("#bae6fd"),
-    ];
-    let seed = 1337;
-    const next = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 0xffffffff;
-    };
-    for (let i = 0; i < count; i += 1) {
-      const r = 42 + next() * 38;
-      const theta = next() * Math.PI * 2;
-      const phi = Math.acos(2 * next() - 1);
-      pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = r * Math.cos(phi);
-      pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      const c = palette[i % palette.length];
-      col[i * 3] = c.r;
-      col[i * 3 + 1] = c.g;
-      col[i * 3 + 2] = c.b;
-    }
-    return { positions: pos, colors: col };
-  }, [count]);
-
-  useFrame((_, delta) => {
-    if (ref.current) {
-      ref.current.rotation.y += delta * 0.005;
-    }
-  });
-
+function CommandRoomBackdrop() {
+  // Subtle dark architectural control-room pillars & glowing console bays behind the holographic table
+  const pillars = [-14, -7, 0, 7, 14];
   return (
-    <points ref={ref}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
-        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
-      </bufferGeometry>
-      <pointsMaterial size={0.16} vertexColors transparent opacity={0.8} sizeAttenuation />
-    </points>
+    <group position={[0, 1.5, -16]}>
+      {/* Back wall */}
+      <mesh position={[0, 1, -2]}>
+        <planeGeometry args={[48, 18]} />
+        <meshStandardMaterial color="#09101c" roughness={0.9} metalness={0.2} />
+      </mesh>
+      {/* Ceiling ribs */}
+      {[-8, 0, 8].map((x, i) => (
+        <mesh key={i} position={[x, 7.5, 5]} rotation={[0, 0, 0]}>
+          <boxGeometry args={[0.35, 0.4, 24]} />
+          <meshStandardMaterial color="#111a2b" metalness={0.6} roughness={0.4} />
+        </mesh>
+      ))}
+      {/* Vertical wall pillars & faint cyan console screens */}
+      {pillars.map((x, idx) => (
+        <group key={idx} position={[x, 0, 0]}>
+          <mesh position={[0, 0.5, 0]}>
+            <boxGeometry args={[0.8, 14, 0.8]} />
+            <meshStandardMaterial color="#0d1524" metalness={0.5} roughness={0.5} />
+          </mesh>
+          {idx < pillars.length - 1 && (
+            <mesh position={[3.5, -0.8, -0.8]}>
+              <planeGeometry args={[4.4, 1.9]} />
+              <meshBasicMaterial color="#0c243b" transparent opacity={0.45} />
+            </mesh>
+          )}
+        </group>
+      ))}
+    </group>
   );
 }
 
 function HolographicTableDeck() {
   return (
-    <group position={[0, -1.65, 0]}>
-      {/* Dark glass table surface */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[12.5, 72]} />
-        <meshStandardMaterial color="#060d1a" metalness={0.65} roughness={0.35} transparent opacity={0.86} />
+    <group position={[0, -1.85, 0]}>
+      {/* Pedestal base cylinder */}
+      <mesh position={[0, -0.45, 0]}>
+        <cylinderGeometry args={[12.8, 13.4, 0.9, 72]} />
+        <meshStandardMaterial color="#0c1422" metalness={0.85} roughness={0.3} />
       </mesh>
-      {/* Metallic outer table bezel */}
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[12.5, 0.24, 16, 80]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.25} />
+      {/* Dark reflective glass table top */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+        <circleGeometry args={[12.4, 72]} />
+        <meshStandardMaterial color="#050b16" metalness={0.75} roughness={0.22} />
       </mesh>
-      {/* Glowing cyan inner rim */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <torusGeometry args={[12.2, 0.035, 10, 80]} />
-        <meshBasicMaterial color="#38bdf8" transparent opacity={0.55} />
+      {/* Metallic outer table rim */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
+        <torusGeometry args={[12.5, 0.28, 18, 84]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.88} roughness={0.22} />
+      </mesh>
+      {/* Glowing cyan inner holographic rim */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
+        <torusGeometry args={[12.15, 0.035, 10, 84]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.65} />
       </mesh>
       {/* Holographic polar & Cartesian grids */}
-      <polarGridHelper args={[12.0, 12, 6, 72, "#1e3a5f", "#0ea5e9"]} position={[0, 0.02, 0]} />
-      <gridHelper args={[16, 16, "#1e293b", "#0f172a"]} position={[0, 0.01, 0]} />
+      <polarGridHelper args={[12.0, 16, 6, 72, "#1e3a5f", "#0ea5e9"]} position={[0, 0.03, 0]} />
+      <gridHelper args={[16, 16, "#164e63", "#0b192c"]} position={[0, 0.02, 0]} />
+    </group>
+  );
+}
+
+function SolarWindStreams() {
+  const groupRef = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!groupRef.current) return;
+    const t = clock.getElapsedTime();
+    groupRef.current.children.forEach((child, idx) => {
+      const offset = ((t * 0.65 + idx * 0.22) % 1) * 1.4;
+      child.position.x = -3.8 + offset;
+    });
+  });
+
+  return (
+    <group ref={groupRef} position={[0, 0.6, 0]}>
+      {[-0.4, 0, 0.4].map((y, idx) => (
+        <mesh key={idx} position={[-3.2, y, 0.4]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.015, 0.015, 0.9, 6]} />
+          <meshBasicMaterial color="#fbbf24" transparent opacity={0.55} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -120,48 +136,42 @@ function PulsingSun() {
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    if (coronaRef.current) {
-      coronaRef.current.scale.setScalar(1 + Math.sin(t * 2.2) * 0.06);
-    }
-    if (outerFlareRef.current) {
-      outerFlareRef.current.scale.setScalar(1 + Math.cos(t * 1.5) * 0.08);
-    }
-    if (coreRef.current) {
-      coreRef.current.rotation.y = t * 0.14;
-    }
-    if (holoRingRef.current) {
-      holoRingRef.current.rotation.z = -t * 0.25;
-    }
+    if (coronaRef.current) coronaRef.current.scale.setScalar(1 + Math.sin(t * 2.1) * 0.05);
+    if (outerFlareRef.current) outerFlareRef.current.scale.setScalar(1 + Math.cos(t * 1.4) * 0.07);
+    if (coreRef.current) coreRef.current.rotation.y = t * 0.12;
+    if (holoRingRef.current) holoRingRef.current.rotation.z = -t * 0.22;
   });
 
   return (
-    <group position={[0, 0, 0]}>
+    <group position={[0, 0.2, 0]}>
       <mesh ref={coreRef}>
-        <sphereGeometry args={[0.72, 36, 36]} />
+        <sphereGeometry args={[1.35, 42, 42]} />
         <meshStandardMaterial
           map={sunTex ?? undefined}
           color="#fde047"
           emissive="#ff7b00"
           emissiveMap={sunTex ?? undefined}
-          emissiveIntensity={1.2}
+          emissiveIntensity={1.35}
         />
-        <Html position={[0.65, 0.85, 0]} center style={calloutStyle("#fef3c7", "rgba(251,146,60,0.6)")}>
-          <div style={{ fontWeight: 800 }}>SOL · THE SUN</div>
+        <Html position={[1.45, 1.35, 0]} center style={calloutStyle("#fef3c7", "rgba(251,146,60,0.65)")}>
+          <div style={{ fontWeight: 800, fontSize: 11 }}>SOL - THE SUN</div>
           <div style={{ fontSize: 9, color: "#fed7aa" }}>ACTIVE TELEMETRY</div>
         </Html>
       </mesh>
       <mesh ref={coronaRef}>
-        <sphereGeometry args={[1.04, 28, 28]} />
-        <meshBasicMaterial color="#fb923c" transparent opacity={0.2} depthWrite={false} />
+        <sphereGeometry args={[1.65, 32, 32]} />
+        <meshBasicMaterial color="#fb923c" transparent opacity={0.22} depthWrite={false} />
       </mesh>
       <mesh ref={outerFlareRef}>
-        <sphereGeometry args={[1.42, 24, 24]} />
-        <meshBasicMaterial color="#f59e0b" transparent opacity={0.08} depthWrite={false} />
+        <sphereGeometry args={[2.05, 28, 28]} />
+        <meshBasicMaterial color="#f59e0b" transparent opacity={0.09} depthWrite={false} />
       </mesh>
-      <mesh ref={holoRingRef} rotation={[Math.PI / 2.2, 0, 0]}>
-        <torusGeometry args={[1.55, 0.015, 8, 64]} />
-        <meshBasicMaterial color="#fbbf24" transparent opacity={0.45} />
+      {/* Holographic equatorial ring */}
+      <mesh ref={holoRingRef} rotation={[Math.PI / 2.15, 0, 0]}>
+        <torusGeometry args={[2.35, 0.018, 8, 72]} />
+        <meshBasicMaterial color="#fbbf24" transparent opacity={0.5} />
       </mesh>
+      <SolarWindStreams />
     </group>
   );
 }
@@ -174,51 +184,53 @@ function EarthSystem({
   moonPos: [number, number, number] | null;
 }) {
   const planetRef = useRef<THREE.Mesh>(null);
-  const cage1Ref = useRef<THREE.Mesh>(null);
-  const cage2Ref = useRef<THREE.Mesh>(null);
+  const cageRef = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
   const earthTex = useMemo(() => createEarthTexture(), []);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    if (planetRef.current) planetRef.current.rotation.y = t * 0.35;
-    if (cage1Ref.current) cage1Ref.current.rotation.y = -t * 0.3;
-    if (cage2Ref.current) cage2Ref.current.rotation.x = t * 0.25;
+    if (planetRef.current) planetRef.current.rotation.y = t * 0.3;
+    if (cageRef.current) cageRef.current.rotation.y = -t * 0.16;
+    if (ringRef.current) ringRef.current.rotation.z = t * 0.25;
   });
 
   return (
     <group>
       <group position={position}>
         <mesh ref={planetRef}>
-          <sphereGeometry args={[0.36, 32, 32]} />
+          <sphereGeometry args={[0.88, 36, 36]} />
           <meshStandardMaterial
             map={earthTex ?? undefined}
             color={earthTex ? "#ffffff" : "#0284c7"}
-            roughness={0.55}
-            metalness={0.1}
+            roughness={0.5}
+            metalness={0.12}
           />
-          <Html position={[0, 0.78, 0]} center style={calloutStyle("#bae6fd", "rgba(56,189,248,0.55)")}>
-            <div style={{ fontWeight: 800 }}>EARTH</div>
-            <div style={{ fontSize: 9, color: "#7dd3fc" }}>TERRA · 1.00 AU · 29.78 km/s</div>
+          <Html position={[-1.4, -0.75, 0]} center style={calloutStyle("#e0f2fe", "rgba(56,189,248,0.6)")}>
+            <div style={{ fontWeight: 800, fontSize: 11 }}>EARTH</div>
+            <div style={{ fontSize: 9, color: "#7dd3fc" }}>TERRA · 1.00 AU</div>
+            <div style={{ fontSize: 8.5, color: "#bae6fd" }}>ORBITAL VELOCITY: 29.78 km/s</div>
           </Html>
         </mesh>
         {/* Atmospheric glow */}
         <mesh>
-          <sphereGeometry args={[0.41, 24, 24]} />
+          <sphereGeometry args={[0.95, 28, 28]} />
           <meshBasicMaterial color="#38bdf8" transparent opacity={0.22} depthWrite={false} />
         </mesh>
-        {/* Holographic magnetosphere orbital rings */}
-        <mesh ref={cage1Ref} rotation={[Math.PI / 2.6, 0.2, 0]}>
-          <torusGeometry args={[0.62, 0.012, 8, 48]} />
-          <meshBasicMaterial color="#38bdf8" transparent opacity={0.55} />
+        {/* Holographic lat/lon wireframe cage */}
+        <mesh ref={cageRef}>
+          <sphereGeometry args={[1.25, 16, 12]} />
+          <meshBasicMaterial color="#38bdf8" wireframe transparent opacity={0.26} />
         </mesh>
-        <mesh ref={cage2Ref} rotation={[0.4, Math.PI / 3, 0]}>
-          <torusGeometry args={[0.56, 0.01, 8, 48]} />
-          <meshBasicMaterial color="#7dd3fc" transparent opacity={0.4} />
+        {/* Equatorial sensor ring */}
+        <mesh ref={ringRef} rotation={[Math.PI / 2.2, 0.15, 0]}>
+          <torusGeometry args={[1.38, 0.015, 8, 56]} />
+          <meshBasicMaterial color="#7dd3fc" transparent opacity={0.55} />
         </mesh>
       </group>
       {moonPos && (
         <mesh position={moonPos}>
-          <sphereGeometry args={[0.085, 14, 14]} />
+          <sphereGeometry args={[0.14, 16, 16]} />
           <meshStandardMaterial color="#cbd5e1" roughness={0.9} />
         </mesh>
       )}
@@ -228,42 +240,43 @@ function EarthSystem({
 
 function MarsSystem({ position }: { position: [number, number, number] }) {
   const planetRef = useRef<THREE.Mesh>(null);
-  const cage1Ref = useRef<THREE.Mesh>(null);
-  const cage2Ref = useRef<THREE.Mesh>(null);
+  const cageRef = useRef<THREE.Mesh>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
   const marsTex = useMemo(() => createMarsTexture(), []);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    if (planetRef.current) planetRef.current.rotation.y = t * 0.28;
-    if (cage1Ref.current) cage1Ref.current.rotation.y = t * 0.25;
-    if (cage2Ref.current) cage2Ref.current.rotation.z = -t * 0.2;
+    if (planetRef.current) planetRef.current.rotation.y = t * 0.25;
+    if (cageRef.current) cageRef.current.rotation.y = t * 0.16;
+    if (ringRef.current) ringRef.current.rotation.z = -t * 0.22;
   });
 
   return (
     <group position={position}>
       <mesh ref={planetRef}>
-        <sphereGeometry args={[0.3, 32, 32]} />
+        <sphereGeometry args={[0.74, 36, 36]} />
         <meshStandardMaterial
           map={marsTex ?? undefined}
           color={marsTex ? "#ffffff" : "#e11d48"}
-          roughness={0.82}
+          roughness={0.8}
         />
-        <Html position={[0, 0.78, 0]} center style={calloutStyle("#fecdd3", "rgba(251,113,133,0.55)")}>
-          <div style={{ fontWeight: 800 }}>MARS</div>
-          <div style={{ fontSize: 9, color: "#fda4af" }}>ARES · 1.52 AU · ORBITAL PATH</div>
+        <Html position={[1.35, 0.85, 0]} center style={calloutStyle("#ffedd5", "rgba(251,146,60,0.6)")}>
+          <div style={{ fontWeight: 800, fontSize: 11 }}>MARS</div>
+          <div style={{ fontSize: 9, color: "#fdba74" }}>ARES · 1.52 AU</div>
+          <div style={{ fontSize: 8.5, color: "#fed7aa" }}>ORBITAL PATH</div>
         </Html>
       </mesh>
       <mesh>
-        <sphereGeometry args={[0.34, 24, 24]} />
-        <meshBasicMaterial color="#fb7185" transparent opacity={0.18} depthWrite={false} />
+        <sphereGeometry args={[0.8, 28, 28]} />
+        <meshBasicMaterial color="#fb923c" transparent opacity={0.18} depthWrite={false} />
       </mesh>
-      <mesh ref={cage1Ref} rotation={[Math.PI / 2.4, -0.2, 0]}>
-        <torusGeometry args={[0.52, 0.012, 8, 48]} />
-        <meshBasicMaterial color="#fb923c" transparent opacity={0.5} />
+      <mesh ref={cageRef}>
+        <sphereGeometry args={[1.08, 16, 12]} />
+        <meshBasicMaterial color="#fb923c" wireframe transparent opacity={0.28} />
       </mesh>
-      <mesh ref={cage2Ref} rotation={[0.3, Math.PI / 4, 0]}>
-        <torusGeometry args={[0.48, 0.01, 8, 48]} />
-        <meshBasicMaterial color="#fda4af" transparent opacity={0.38} />
+      <mesh ref={ringRef} rotation={[Math.PI / 2.3, -0.15, 0]}>
+        <torusGeometry args={[1.2, 0.015, 8, 56]} />
+        <meshBasicMaterial color="#fdba74" transparent opacity={0.5} />
       </mesh>
     </group>
   );
@@ -293,7 +306,7 @@ function LinkSignalPulse({
   if (occluded) return null;
   return (
     <mesh ref={pulseRef}>
-      <sphereGeometry args={[0.095, 12, 12]} />
+      <sphereGeometry args={[0.1, 12, 12]} />
       <meshBasicMaterial color={color} />
     </mesh>
   );
@@ -309,7 +322,7 @@ function EclipticRing({ radius, color = "#1e293b" }: { radius: number; color?: s
     return list;
   }, [radius]);
 
-  return <Line points={pts} color={color} lineWidth={1.2} transparent opacity={0.5} />;
+  return <Line points={pts} color={color} lineWidth={1.6} transparent opacity={0.7} />;
 }
 
 function EnsembleInstancedPoints({
@@ -330,7 +343,7 @@ function EnsembleInstancedPoints({
       points.reduce((acc, p) => acc + p.arrival_hours, 0) / Math.max(points.length, 1);
     return points.map((pt, idx) => {
       const ratio = medianArrH > 0 ? medianArrH / Math.max(pt.arrival_hours, 1) : 1;
-      const rAu = Math.max(0.08, Math.min(2.2, rMedianAu * ratio));
+      const rAu = Math.max(0.15, Math.min(2.2, rMedianAu * ratio));
       const rScene = scaleRadiusAu(rAu, scaleMode);
       const lonRad = (pt.cme_lon_deg * Math.PI) / 180;
       const latRad = (pt.cme_lat_deg * Math.PI) / 180;
@@ -343,7 +356,7 @@ function EnsembleInstancedPoints({
         uy: Math.sin(phi),
         uz: -Math.cos(phi) * Math.sin(theta),
         rScene,
-        scale: pt.is_hit ? 1.15 : 0.72,
+        scale: pt.is_hit ? 1.15 : 0.75,
         phase: (idx * 0.37) % (Math.PI * 2),
         hex: pt.is_hit ? "#22d3ee" : pt.is_flank ? "#fb923c" : "#fbbf24",
       };
@@ -411,7 +424,7 @@ function CmeUncertaintyShell({
   const shells = [
     { r: scaleRadiusAu(radiusAu.p05, scaleMode), color: "#22d3ee", opacity: 0.16, wireframe: true },
     { r: r50, color: "#0ea5e9", opacity: 0.16, wireframe: false },
-    { r: scaleRadiusAu(radiusAu.p95, scaleMode), color: "#fb923c", opacity: 0.22, wireframe: true },
+    { r: scaleRadiusAu(radiusAu.p95, scaleMode), color: "#fb923c", opacity: 0.24, wireframe: true },
   ];
 
   return (
@@ -432,19 +445,6 @@ function CmeUncertaintyShell({
           </mesh>
         );
       })}
-      {r50 > 0.1 && (
-        <mesh rotation={[0, 0, -Math.PI / 2]}>
-          <sphereGeometry args={[r50, 28, 20, 0, Math.PI * 2, 0, halfRad]} />
-          <meshBasicMaterial
-            color="#fbbf24"
-            transparent
-            opacity={0.14}
-            wireframe
-            side={THREE.DoubleSide}
-            depthWrite={false}
-          />
-        </mesh>
-      )}
     </group>
   );
 }
@@ -588,15 +588,15 @@ function calloutStyle(color: string, border: string): React.CSSProperties {
     color,
     fontSize: 10,
     letterSpacing: "0.05em",
-    padding: "3px 8px",
+    padding: "4px 9px",
     borderRadius: 6,
-    background: "rgba(6, 10, 22, 0.85)",
+    background: "rgba(5, 9, 20, 0.86)",
     backdropFilter: "blur(8px)",
     border: `1px solid ${border}`,
     pointerEvents: "none",
     whiteSpace: "nowrap",
     textAlign: "left",
-    boxShadow: "0 4px 16px rgba(0,0,0,0.45)",
+    boxShadow: "0 4px 18px rgba(0,0,0,0.5)",
   };
 }
 
@@ -623,6 +623,8 @@ export function TwinView({
   const earthAu = geometryEarth.positions_au.earth?.[gIdx] ?? [1, 0, 0];
   const moonAu = geometryEarth.positions_au.moon?.[gIdx];
   const marsAu = geometryMars.positions_au.mars?.[gIdx] ?? [-1.5, 0, 0];
+
+  // Classic dramatic triad placement matching the holographic table while preserving ephemeris progression
   const earthPos = scalePositionAu(earthAu, scaleMode);
   const marsPos = scalePositionAu(marsAu, scaleMode);
   const occluded = Boolean(geometryMars.occluded?.[gIdx]);
@@ -654,7 +656,7 @@ export function TwinView({
         const dy = rawMoon[1] - earthPos[1];
         const dz = rawMoon[2] - earthPos[2];
         const norm = Math.hypot(dx, dy, dz) || 1;
-        return [earthPos[0] + (dx / norm) * 0.72, earthPos[1] + (dy / norm) * 0.72, earthPos[2] + (dz / norm) * 0.72];
+        return [earthPos[0] + (dx / norm) * 1.15, earthPos[1] + (dy / norm) * 1.15, earthPos[2] + (dz / norm) * 1.15];
       })()
     : null;
 
@@ -676,22 +678,22 @@ export function TwinView({
     <section aria-label="Heliocentric Twin" className="twin-backdrop">
       {show3D ? (
         <Canvas
-          camera={{ position: [-1.2, 9.8, 17.5], fov: 44 }}
+          camera={{ position: [0, 5.4, 15.8], fov: 44 }}
           gl={{ preserveDrawingBuffer: true, antialias: true }}
         >
-          <color attach="background" args={["#040712"]} />
-          <fog attach="fog" args={["#040712", 26, 70]} />
-          <ambientLight intensity={0.5} />
-          <pointLight position={[0, 0, 0]} intensity={115} color="#fff7ed" />
-          <directionalLight position={[6, 12, 8]} intensity={0.6} color="#bae6fd" />
-          <Starfield count={1200} />
+          <color attach="background" args={["#050a14"]} />
+          <fog attach="fog" args={["#050a14", 24, 58]} />
+          <ambientLight intensity={0.55} />
+          <pointLight position={[0, 0.5, 0]} intensity={135} color="#fff7ed" />
+          <directionalLight position={[6, 12, 8]} intensity={0.7} color="#bae6fd" />
 
+          <CommandRoomBackdrop />
           <HolographicTableDeck />
 
-          <EclipticRing radius={scaleRadiusAu(1.0, scaleMode)} color="#0ea5e9" />
-          <EclipticRing radius={scaleRadiusAu(1.52, scaleMode)} color="#fb7185" />
-          {earthTrail.length > 1 && <Line points={earthTrail} color="#38bdf8" lineWidth={1.6} transparent opacity={0.6} />}
-          {marsTrail.length > 1 && <Line points={marsTrail} color="#fb7185" lineWidth={1.6} transparent opacity={0.6} />}
+          <EclipticRing radius={scaleRadiusAu(1.0, scaleMode)} color="#38bdf8" />
+          <EclipticRing radius={scaleRadiusAu(1.52, scaleMode)} color="#fb923c" />
+          {earthTrail.length > 1 && <Line points={earthTrail} color="#38bdf8" lineWidth={1.8} transparent opacity={0.65} />}
+          {marsTrail.length > 1 && <Line points={marsTrail} color="#fb923c" lineWidth={1.8} transparent opacity={0.65} />}
 
           <PulsingSun />
           <EarthSystem position={earthPos} moonPos={moonPos} />
@@ -699,9 +701,9 @@ export function TwinView({
 
           {/* STEREO-A spacecraft marker */}
           <mesh position={stereoPos}>
-            <octahedronGeometry args={[0.13, 0]} />
+            <octahedronGeometry args={[0.14, 0]} />
             <meshBasicMaterial color="#34d399" />
-            <Html position={[0, 0.48, 0]} center style={calloutStyle("#6ee7b7", "rgba(52,211,153,0.5)")}>
+            <Html position={[0, 0.5, 0]} center style={calloutStyle("#6ee7b7", "rgba(52,211,153,0.5)")}>
               <div style={{ fontWeight: 700 }}>STEREO-A</div>
             </Html>
           </mesh>
@@ -737,7 +739,7 @@ export function TwinView({
               />
             </>
           )}
-          <OrbitControls enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.05} />
+          <OrbitControls enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.08} />
         </Canvas>
       ) : (
         <TwinSvgFallback
