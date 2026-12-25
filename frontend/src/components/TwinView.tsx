@@ -33,29 +33,40 @@ interface TwinViewProps {
   force2D: boolean;
 }
 
-function Starfield({ count = 1100 }: { count?: number }) {
+function Starfield({ count = 1200 }: { count?: number }) {
   const ref = useRef<THREE.Points>(null);
-  const positions = useMemo(() => {
-    const arr = new Float32Array(count * 3);
+  const { positions, colors } = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const palette = [
+      new THREE.Color("#e0f2fe"),
+      new THREE.Color("#fde68a"),
+      new THREE.Color("#ddd6fe"),
+      new THREE.Color("#fbcfe8"),
+    ];
     let seed = 1337;
     const next = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 0xffffffff;
     };
     for (let i = 0; i < count; i += 1) {
-      const r = 40 + next() * 36;
+      const r = 40 + next() * 38;
       const theta = next() * Math.PI * 2;
       const phi = Math.acos(2 * next() - 1);
-      arr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      arr[i * 3 + 1] = r * Math.cos(phi);
-      arr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      pos[i * 3 + 1] = r * Math.cos(phi);
+      pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      const c = palette[i % palette.length];
+      col[i * 3] = c.r;
+      col[i * 3 + 1] = c.g;
+      col[i * 3 + 2] = c.b;
     }
-    return arr;
+    return { positions: pos, colors: col };
   }, [count]);
 
   useFrame((_, delta) => {
     if (ref.current) {
-      ref.current.rotation.y += delta * 0.004;
+      ref.current.rotation.y += delta * 0.005;
     }
   });
 
@@ -63,24 +74,28 @@ function Starfield({ count = 1100 }: { count?: number }) {
     <points ref={ref}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
       </bufferGeometry>
-      <pointsMaterial size={0.13} color="#cbd5e1" transparent opacity={0.7} sizeAttenuation />
+      <pointsMaterial size={0.16} vertexColors transparent opacity={0.85} sizeAttenuation />
     </points>
   );
 }
 
 function PulsingSun() {
   const coronaRef = useRef<THREE.Mesh>(null);
+  const outerFlareRef = useRef<THREE.Mesh>(null);
   const coreRef = useRef<THREE.Mesh>(null);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (coronaRef.current) {
-      const s = 1 + Math.sin(t * 2.2) * 0.06;
-      coronaRef.current.scale.setScalar(s);
+      coronaRef.current.scale.setScalar(1 + Math.sin(t * 2.4) * 0.07);
+    }
+    if (outerFlareRef.current) {
+      outerFlareRef.current.scale.setScalar(1 + Math.cos(t * 1.6) * 0.09);
     }
     if (coreRef.current) {
-      coreRef.current.rotation.y = t * 0.08;
+      coreRef.current.rotation.y = t * 0.12;
     }
   });
 
@@ -88,16 +103,50 @@ function PulsingSun() {
     <group position={[0, 0, 0]}>
       <mesh ref={coreRef}>
         <sphereGeometry args={[0.56, 32, 32]} />
-        <meshStandardMaterial color="#fde047" emissive="#f59e0b" emissiveIntensity={1.25} />
-        <Html position={[0.4, 0.55, 0]} center style={tagStyle("#fef3c7", "rgba(245,158,11,0.45)")}>
+        <meshStandardMaterial color="#fef08a" emissive="#ff7b00" emissiveIntensity={1.45} />
+        <Html position={[0.45, 0.58, 0]} center style={tagStyle("#fef3c7", "rgba(251,146,60,0.65)")}>
           SUN
         </Html>
       </mesh>
       <mesh ref={coronaRef}>
-        <sphereGeometry args={[0.92, 24, 24]} />
-        <meshBasicMaterial color="#fbbf24" transparent opacity={0.18} depthWrite={false} />
+        <sphereGeometry args={[0.9, 24, 24]} />
+        <meshBasicMaterial color="#fb923c" transparent opacity={0.22} depthWrite={false} />
+      </mesh>
+      <mesh ref={outerFlareRef}>
+        <sphereGeometry args={[1.35, 24, 24]} />
+        <meshBasicMaterial color="#f43f5e" transparent opacity={0.09} depthWrite={false} />
       </mesh>
     </group>
+  );
+}
+
+function LinkSignalPulse({
+  from,
+  to,
+  color,
+  occluded,
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+  color: string;
+  occluded: boolean;
+}) {
+  const pulseRef = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!pulseRef.current || occluded) return;
+    const f = (clock.getElapsedTime() * 0.45) % 1;
+    pulseRef.current.position.set(
+      from[0] + (to[0] - from[0]) * f,
+      from[1] + (to[1] - from[1]) * f,
+      from[2] + (to[2] - from[2]) * f,
+    );
+  });
+  if (occluded) return null;
+  return (
+    <mesh ref={pulseRef}>
+      <sphereGeometry args={[0.09, 12, 12]} />
+      <meshBasicMaterial color={color} />
+    </mesh>
   );
 }
 
@@ -147,7 +196,7 @@ function EnsembleInstancedPoints({
         rScene,
         scale: pt.is_hit ? 1.15 : 0.72,
         phase: (idx * 0.37) % (Math.PI * 2),
-        hex: pt.is_hit ? "#38bdf8" : pt.is_flank ? "#fbbf24" : "#f59e0b",
+        hex: pt.is_hit ? "#22d3ee" : pt.is_flank ? "#f43f5e" : "#c084fc",
       };
     });
   }, [points, rMedianAu, scaleMode]);
@@ -212,9 +261,9 @@ function CmeUncertaintyShell({
   const r50 = scaleRadiusAu(radiusAu.p50, scaleMode);
 
   const shells = [
-    { r: scaleRadiusAu(radiusAu.p05, scaleMode), color: "#38bdf8", opacity: 0.15, wireframe: true },
-    { r: r50, color: "#0ea5e9", opacity: 0.18, wireframe: false },
-    { r: scaleRadiusAu(radiusAu.p95, scaleMode), color: "#f59e0b", opacity: 0.22, wireframe: true },
+    { r: scaleRadiusAu(radiusAu.p05, scaleMode), color: "#22d3ee", opacity: 0.16, wireframe: true },
+    { r: r50, color: "#8b5cf6", opacity: 0.2, wireframe: false },
+    { r: scaleRadiusAu(radiusAu.p95, scaleMode), color: "#f43f5e", opacity: 0.24, wireframe: true },
   ];
 
   return (
@@ -478,18 +527,18 @@ export function TwinView({
     <section aria-label="Heliocentric Twin" className="twin-backdrop">
       {show3D ? (
         <Canvas
-          camera={{ position: [-3.5, 9.5, 13.5], fov: 46 }}
+          camera={{ position: [-1.5, 12.0, 17.5], fov: 46 }}
           gl={{ preserveDrawingBuffer: true, antialias: true }}
         >
-          <color attach="background" args={["#03060f"]} />
+          <color attach="background" args={["#040611"]} />
           <ambientLight intensity={0.45} />
-          <pointLight position={[0, 0, 0]} intensity={95} color="#fff7ed" />
-          <Starfield count={1100} />
+          <pointLight position={[0, 0, 0]} intensity={105} color="#fff7ed" />
+          <Starfield count={1200} />
 
-          <EclipticRing radius={scaleRadiusAu(1.0, scaleMode)} color="#1e3a5f" />
-          <EclipticRing radius={scaleRadiusAu(1.52, scaleMode)} color="#3f1d2e" />
-          {earthTrail.length > 1 && <Line points={earthTrail} color="#38bdf8" lineWidth={1.2} transparent opacity={0.45} />}
-          {marsTrail.length > 1 && <Line points={marsTrail} color="#fb7185" lineWidth={1.2} transparent opacity={0.45} />}
+          <EclipticRing radius={scaleRadiusAu(1.0, scaleMode)} color="#0284c7" />
+          <EclipticRing radius={scaleRadiusAu(1.52, scaleMode)} color="#be185d" />
+          {earthTrail.length > 1 && <Line points={earthTrail} color="#22d3ee" lineWidth={1.4} transparent opacity={0.55} />}
+          {marsTrail.length > 1 && <Line points={marsTrail} color="#f43f5e" lineWidth={1.4} transparent opacity={0.55} />}
 
           <PulsingSun />
 
@@ -535,10 +584,16 @@ export function TwinView({
           <Line
             points={[earthPos, marsPos]}
             color={occluded ? "#64748b" : riskVis.color}
-            lineWidth={2.2}
+            lineWidth={2.4}
             dashed={occluded}
             dashSize={0.3}
             gapSize={0.25}
+          />
+          <LinkSignalPulse
+            from={earthPos}
+            to={marsPos}
+            color={riskVis.color}
+            occluded={occluded}
           />
 
           {cmeRadius && (
