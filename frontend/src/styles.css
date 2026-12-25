@@ -1,18 +1,17 @@
 :root {
-  --bg-obsidian: #06070a;
-  --bg-surface: #0b0f17;
-  --bg-elevated: #111827;
-  --border-subtle: #1e293b;
-  --border-accent: rgba(245, 158, 11, 0.45);
-  --text-primary: #f8fafc;
+  --bg-space: #03060f;
+  --hud-bg: rgba(9, 15, 29, 0.78);
+  --hud-bg-strong: rgba(8, 13, 25, 0.9);
+  --hud-border: rgba(148, 163, 184, 0.18);
+  --hud-border-active: rgba(56, 189, 248, 0.45);
+  --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
   --solar-amber: #f59e0b;
-  --ion-cyan: #22d3ee;
+  --ion-cyan: #38bdf8;
   --ok: #22c55e;
   --warn: #f59e0b;
   --danger: #ef4444;
-  --radius: 6px;
 }
 
 *,
@@ -21,11 +20,14 @@
   box-sizing: border-box;
 }
 
-body {
+html,
+body,
+#root {
   margin: 0;
-  background-color: var(--bg-obsidian);
-  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
-  background-size: 24px 24px;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-space);
   color: var(--text-primary);
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -40,245 +42,238 @@ pre,
 
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--solar-amber);
+  outline: 2px solid var(--ion-cyan);
   outline-offset: 2px;
 }
 
-.helios-shell {
+.minimal-shell {
+  position: relative;
+  width: 100vw;
   min-height: 100vh;
-  display: grid;
-  grid-template-columns: 236px 1fr;
-  grid-template-rows: auto 1fr;
+  overflow-x: hidden;
+  background: radial-gradient(circle at 42% 48%, #0a1428 0%, #03060f 70%);
 }
 
-.helios-banner {
-  grid-column: 1 / -1;
-  position: sticky;
-  top: 0;
+/* Full-bleed 3D / 2D Twin Canvas */
+.twin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+/* Top Floating Glass Bar */
+.hud-topbar {
+  position: fixed;
+  top: 12px;
+  left: 14px;
+  right: 14px;
   z-index: 30;
-  background: rgba(6, 7, 10, 0.94);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border-subtle);
-  border-top: 2px solid var(--solar-amber);
-  padding: 9px 18px;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
 
-.helios-brand {
+.hud-brand {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  font-size: 12.5px;
+  gap: 7px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
-.helios-brand-mark {
+.hud-logo {
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--solar-amber);
-  font-size: 13px;
+  gap: 5px;
 }
 
-.helios-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 3px;
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+.hud-badge {
+  padding: 2px 7px;
+  border-radius: 4px;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  color: #fde68a;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.helios-sidebar {
-  background: rgba(11, 15, 23, 0.92);
-  border-right: 1px solid var(--border-subtle);
-  padding: 16px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.hud-badge-amber {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
 }
 
-.helios-tabs {
+.hud-badge-cyan {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.hud-badge-green {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #86efac;
+}
+
+.hud-controls-row {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
-.helios-tab {
-  width: 100%;
-  text-align: left;
+.hud-seg {
+  display: inline-flex;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid var(--hud-border);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.hud-seg-btn {
   background: transparent;
   color: var(--text-muted);
-  border: 1px solid transparent;
-  border-left: 3px solid transparent;
-  border-radius: 4px;
-  padding: 10px 12px;
+  border: none;
+  border-radius: 5px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
   transition: all 0.12s ease;
 }
 
-.helios-tab:hover {
-  background: rgba(30, 41, 59, 0.45);
+.hud-seg-btn:hover:not(:disabled) {
   color: var(--text-primary);
 }
 
-.helios-tab[aria-selected="true"] {
-  background: rgba(245, 158, 11, 0.12);
-  color: #fef3c7;
-  border-color: rgba(245, 158, 11, 0.25);
-  border-left: 3px solid var(--solar-amber);
-  font-weight: 700;
+.hud-seg-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
 }
 
-.helios-sidebar-meta {
-  margin-top: auto;
+.hud-seg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Bottom-Left Floating Link Risk Widget */
+.hud-risk-card {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: 20;
+  width: 272px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+/* Bottom-Center Floating Replay Scrubber */
+.hud-scrubber-bar {
+  position: fixed;
+  left: 300px;
+  bottom: 14px;
+  width: min(440px, calc(100vw - 700px));
+  min-width: 300px;
+  z-index: 20;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+/* Right Floating Ops Drawer */
+.hud-ops-drawer {
+  position: fixed;
+  top: 64px;
+  right: 14px;
+  bottom: 14px;
+  width: 380px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--hud-bg-strong);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--hud-border);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.hud-ops-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  font-size: 12px;
+}
+
+.hud-mini-card {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 8px;
   padding: 10px;
-  border-radius: 4px;
-  background: rgba(6, 7, 10, 0.7);
-  border: 1px solid var(--border-subtle);
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.5;
+  margin-bottom: 10px;
 }
 
-.helios-main {
-  width: 100%;
-  max-width: 1220px;
-  padding: 18px 22px 36px;
-  min-width: 0;
-}
-
-.helios-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-top: 2px solid rgba(34, 211, 238, 0.35);
-  border-radius: var(--radius);
-  padding: 16px;
-  margin-bottom: 14px;
-}
-
-.helios-card h3 {
-  margin: 0 0 12px 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ion-cyan);
-}
-
-.helios-eyebrow {
-  color: var(--solar-amber);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-bottom: 6px;
-}
-
-.helios-btn {
-  background: var(--bg-elevated);
+.hud-btn {
+  background: rgba(15, 23, 42, 0.85);
   color: var(--text-primary);
-  border: 1px solid #334155;
-  border-radius: 4px;
-  padding: 7px 12px;
-  cursor: pointer;
-  font-size: 12.5px;
+  border: 1px solid var(--hud-border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
   font-weight: 500;
-  transition: border-color 0.12s ease, background 0.12s ease;
+  cursor: pointer;
 }
 
-.helios-btn:hover:not(:disabled) {
-  border-color: var(--solar-amber);
-  background: #1e293b;
+.hud-btn:hover:not(:disabled) {
+  border-color: var(--ion-cyan);
 }
 
-.helios-btn:disabled {
-  opacity: 0.48;
+.hud-btn:disabled {
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .helios-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 11.5px;
 }
 
 .helios-table th {
   text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #334155;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .helios-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid rgba(30, 41, 59, 0.7);
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
   vertical-align: top;
-}
-
-.helios-table tbody tr:hover {
-  background: rgba(34, 211, 238, 0.05);
-}
-
-.helios-input {
-  background: var(--bg-obsidian);
-  color: var(--text-primary);
-  border: 1px solid #334155;
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-size: 13px;
-}
-
-.helios-alert-error {
-  padding: 12px 14px;
-  border-radius: 4px;
-  background: rgba(239, 68, 68, 0.14);
-  border: 1px solid rgba(239, 68, 68, 0.55);
-  color: #fecaca;
-  font-size: 13px;
-  margin-bottom: 14px;
-}
-
-.helios-twin-stage {
-  position: relative;
-  height: 470px;
-  border-radius: var(--radius);
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  background: #03050a;
-}
-
-.helios-twin-legend {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 6px 12px;
-  border-radius: 4px;
-  background: rgba(6, 7, 10, 0.85);
-  border: 1px solid var(--border-subtle);
-  font-size: 11px;
-  color: var(--text-secondary);
-  pointer-events: none;
 }
 
 input[type="range"] {
@@ -286,39 +281,27 @@ input[type="range"] {
   cursor: pointer;
 }
 
-@media (max-width: 860px) {
-  .helios-shell {
-    grid-template-columns: 1fr;
+@media (max-width: 960px) {
+  .twin-backdrop {
+    position: relative;
+    height: 430px;
   }
 
-  .helios-sidebar {
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
-    padding: 10px 12px;
+  .hud-topbar {
+    position: sticky;
+    top: 0;
+    left: 0;
+    right: 0;
+    border-radius: 0;
   }
 
-  .helios-tabs {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .helios-tab {
+  .hud-risk-card,
+  .hud-scrubber-bar,
+  .hud-ops-drawer {
+    position: static;
     width: auto;
-    border-left: 1px solid transparent;
-    padding: 6px 10px;
-    font-size: 12px;
-  }
-
-  .helios-tab[aria-selected="true"] {
-    border-left: 1px solid rgba(245, 158, 11, 0.4);
-    border-bottom: 2px solid var(--solar-amber);
-  }
-
-  .helios-sidebar-meta {
-    display: none;
-  }
-
-  .helios-main {
-    padding: 14px 12px 28px;
+    min-width: 0;
+    margin: 10px 12px;
+    max-height: none;
   }
 }

@@ -47,8 +47,8 @@ test("Day-1 demo e2e: Twin -> Timeline scrub -> Agent Console -> Plan & Approval
 
   // Reveal truth -> marked as hindsight
   await page.getByLabel(/Reveal truth \(hindsight\)/i).check();
-  await expect(page.getByText("2023-11-25T07:59:00-IPS-001")).toBeVisible();
-  await expect(page.getByText(/HINDSIGHT — AFTER CLOCK/i)).toBeVisible();
+  await expect(page.getByText("2023-11-25T07:59:00-IPS-001").first()).toBeVisible();
+  await expect(page.getByText(/HINDSIGHT — AFTER CLOCK/i).first()).toBeVisible();
 
   // 3. Agent Console: banner visible, every brief number opens tool call drawer
   await page.getByRole("tab", { name: "Agent Console" }).click();

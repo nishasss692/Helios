@@ -31,7 +31,7 @@ async function captureSuite() {
       await page.screenshot({ path: path.join(outDir, `ui-twin-webgl-${vpName}.png`), fullPage: true });
 
       // Force 2D SVG fallback
-      await page.getByRole("button", { name: /Renderer:/i }).click();
+      await page.getByRole("button", { name: "2D", exact: true }).click();
       await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(outDir, `ui-twin-svg-${vpName}.png`), fullPage: true });
 

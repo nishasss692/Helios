@@ -51,7 +51,7 @@ describe("HELIOS Day-1 demo smoke test", () => {
 
     // Toggle Reveal truth (hindsight) and verify hindsight flag
     fireEvent.click(screen.getByLabelText(/Reveal truth \(hindsight\)/i));
-    expect(screen.getByText(/HINDSIGHT — AFTER CLOCK/i)).toBeTruthy();
+    expect(screen.getAllByText(/HINDSIGHT — AFTER CLOCK/i).length).toBeGreaterThan(0);
 
     // Agent Console: inspect brief and open tool call drawer
     fireEvent.click(screen.getByRole("tab", { name: "Agent Console" }));

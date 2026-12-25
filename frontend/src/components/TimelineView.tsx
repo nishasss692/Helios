@@ -24,6 +24,8 @@ interface TimelineViewProps {
   ensemble: EnsembleSummary;
   observedShocks: ObservedShock[];
   seeking: boolean;
+  revealTruthControlled?: boolean;
+  hideScrubber?: boolean;
 }
 
 export function TimelineView({
@@ -37,8 +39,11 @@ export function TimelineView({
   ensemble,
   observedShocks,
   seeking,
+  revealTruthControlled,
+  hideScrubber = false,
 }: TimelineViewProps) {
-  const [revealTruth, setRevealTruth] = useState(false);
+  const [localRevealTruth, setLocalRevealTruth] = useState(false);
+  const revealTruth = revealTruthControlled ?? localRevealTruth;
   const hours = riskEarth.hours;
   const externalIdx = Math.max(
     0,
@@ -78,6 +83,7 @@ export function TimelineView({
 
   return (
     <section aria-label="Mission Timeline">
+      {!hideScrubber && (
       <div style={panelStyle}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
           <div>
@@ -102,7 +108,7 @@ export function TimelineView({
               <input
                 type="checkbox"
                 checked={revealTruth}
-                onChange={(e) => setRevealTruth(e.target.checked)}
+                onChange={(e) => setLocalRevealTruth(e.target.checked)}
               />
               Reveal truth (hindsight)
             </label>
@@ -130,6 +136,7 @@ export function TimelineView({
           <span>{formatUtc(hours[hours.length - 1])}</span>
         </div>
       </div>
+      )}
 
       {/* Hourly Risk Heatmaps */}
       <div style={panelStyle}>
