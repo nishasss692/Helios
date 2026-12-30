@@ -434,3 +434,20 @@ def test_ensemble_track_and_points_day1(api_client, monkeypatch):
     assert len(pts["points"]) == 100
     assert "arrival_time" in pts["points"][0]
     assert "v0_kms" in pts["points"][0]
+
+
+def test_bodies_state_endpoint(api_client):
+    from pathlib import Path
+
+    if not Path("data/ephemeris/de440s.bsp").exists():
+        pytest.skip("data/ephemeris/de440s.bsp missing")
+    client, _ = api_client
+    r_ok = client.get("/bodies/state", params={"as_of": "2023-11-23T19:00:00Z"})
+    assert r_ok.status_code == 200
+    res = r_ok.json()["result"]
+    assert 29.2 <= res["bodies"]["earth"]["speed_kms"] <= 30.3
+    assert 21.9 <= res["bodies"]["mars"]["speed_kms"] <= 26.5
+    assert res["earth_mars_distance_au"] > 1.0
+
+    r_2024 = client.get("/bodies/state", params={"as_of": "2024-05-10T00:00:00Z"})
+    assert r_2024.status_code == 403

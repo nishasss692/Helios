@@ -217,11 +217,47 @@ export interface ObservedShock {
   submission_time: string;
 }
 
+export interface BodyStateEntry {
+  position_au: [number, number, number];
+  distance_sun_au: number;
+  speed_kms: number;
+}
+
+export interface BodiesStatePayload {
+  as_of: string;
+  bodies: Record<string, BodyStateEntry>;
+  earth_mars_distance_au: number;
+  earth_mars_light_time_s: number;
+}
+
+export interface CmeItem {
+  activity_id: string;
+  start_time: string;
+  submission_time: string | null;
+  latest_analysis?: {
+    speed?: number | null;
+    half_angle?: number | null;
+    longitude?: number | null;
+    latitude?: number | null;
+  } | null;
+  enlil_estimates?: Array<{
+    estimated_shock_arrival_time?: string | null;
+    impact_list?: Array<{ location?: string; arrivalTime?: string }>;
+  }>;
+  linked_shocks?: Array<{
+    activity_id: string;
+    location: string;
+    event_time: string;
+    submission_time?: string | null;
+  }>;
+}
+
 export interface ClockBundle {
   clock: string;
   obs_mode: string;
   obs_latency_h: number;
-  cmes: { obs_mode: string; cmes: unknown[]; count: number };
+  bodies_state?: BodiesStatePayload;
+  cmes: { obs_mode: string; cmes: CmeItem[]; count: number };
   ensemble: EnsembleSummary;
   track: EnsembleTrack;
   points: { ensemble_id: string; count: number; total_members: number; points: EnsemblePoint[] };

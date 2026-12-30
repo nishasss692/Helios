@@ -36,6 +36,7 @@ export default function App({ initialData }: AppProps) {
 
   // Twin HUD controls
   const [scaleMode, setScaleMode] = useState<DistanceScaleMode>("compressed");
+  const [trueScale, setTrueScale] = useState<boolean>(false);
   const [ensMode, setEnsMode] = useState<"prior" | "posterior">("prior");
   const [force2D, setForce2D] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
@@ -141,6 +142,12 @@ export default function App({ initialData }: AppProps) {
           clock={clock}
           geometryEarth={data.geometryEarth}
           geometryMars={data.geometryMars}
+          geometryOrbits={data.geometryOrbits}
+          bodiesState={activeBundle.bodies_state}
+          cmes={activeBundle.cmes?.cmes ?? []}
+          obsMode={obsMode}
+          priorEnsemble={data.clock1.ensemble}
+          posteriorEnsemble={data.clock2.ensemble}
           priorTrack={data.clock1.track}
           posteriorTrack={data.clock2.track}
           priorPoints={data.clock1.points.points}
@@ -150,6 +157,8 @@ export default function App({ initialData }: AppProps) {
           scaleMode={scaleMode}
           ensMode={ensMode}
           force2D={force2D}
+          trueScale={trueScale}
+          onToggleTrueScale={() => setTrueScale(!trueScale)}
         />
       )}
 
@@ -159,7 +168,7 @@ export default function App({ initialData }: AppProps) {
           <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15, marginRight: 6 }}>
             <span className="hud-logo">SOLAR SYSTEM DIGITAL TWIN</span>
             <span style={{ fontSize: 9.5, letterSpacing: "0.08em", color: "#94a3b8" }}>
-              REAL-TIME SIMULATION: SUN · EARTH · MARS
+              REPLAY SIMULATION: SUN · EARTH · MARS
             </span>
           </div>
           <span className="hud-badge hud-badge-amber">Synthetic jobs</span>

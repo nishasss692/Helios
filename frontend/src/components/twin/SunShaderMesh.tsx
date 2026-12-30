@@ -1,0 +1,142 @@
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
+import * as THREE from "three";
+
+const SUN_VERTEX = /* glsl */ `
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying vec3 vObjPos;
+  void main() {
+    vObjPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const SUN_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  varying vec3 vNormal;
+  varying vec3 vObjPos;
+
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+          mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+      mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+          mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
+    );
+  }
+
+  float fbm(vec3 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p *= 2.05;
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 p = normalize(vObjPos) * 4.5 + vec3(uTime * 0.08, uTime * 0.05, 0.0);
+    float g = fbm(p);
+    float mu = clamp(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
+    float limb = pow(mu, 0.45);
+    vec3 hot = vec3(1.0, 0.94, 0.58);
+    vec3 mid = vec3(1.0, 0.55, 0.06);
+    vec3 edge = vec3(0.75, 0.16, 0.02);
+    vec3 col = mix(edge, mix(mid, hot, smoothstep(0.32, 0.78, g)), limb);
+    gl_FragColor = vec4(col * 1.25, 1.0);
+  }
+`;
+
+export function SunShaderMesh({
+  radius = 1.25,
+  reducedMotion,
+}: {
+  radius?: number;
+  reducedMotion: boolean;
+}) {
+  const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+  const coronaRef = useRef<THREE.Mesh>(null);
+  const shellRef = useRef<THREE.Mesh>(null);
+  const chevronRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  const chevronCount = 18;
+  const chevronSeeds = useMemo(
+    () =>
+      Array.from({ length: chevronCount }, (_, i) => ({
+        angle: (i / chevronCount) * Math.PI * 2,
+        y: ((i % 3) - 1) * 0.35,
+        phase: (i * 0.31) % 1,
+      })),
+    [],
+  );
+
+  useFrame(({ clock }) => {
+    const t = reducedMotion ? 0 : clock.getElapsedTime();
+    uniforms.uTime.value = t;
+    if (!reducedMotion && coronaRef.current) {
+      coronaRef.current.scale.setScalar(1 + Math.sin(t * 2.0) * 0.05);
+    }
+    if (!reducedMotion && shellRef.current) {
+      shellRef.current.rotation.y = t * 0.08;
+    }
+    if (chevronRef.current) {
+      chevronSeeds.forEach((c, idx) => {
+        const dist = radius * 1.45 + ((t * 0.55 + c.phase) % 1) * 1.7;
+        dummy.position.set(Math.cos(c.angle) * dist, c.y, Math.sin(c.angle) * dist);
+        dummy.rotation.set(0, -c.angle + Math.PI / 2, Math.PI / 2);
+        dummy.scale.setScalar(0.85);
+        dummy.updateMatrix();
+        chevronRef.current!.setMatrixAt(idx, dummy.matrix);
+      });
+      chevronRef.current.instanceMatrix.needsUpdate = true;
+    }
+  });
+
+  return (
+    <group position={[0, 0.2, 0]}>
+      {/* fBm granulation + limb darkening Sun */}
+      <mesh>
+        <sphereGeometry args={[radius, 48, 48]} />
+        <shaderMaterial
+          uniforms={uniforms}
+          vertexShader={SUN_VERTEX}
+          fragmentShader={SUN_FRAGMENT}
+        />
+      </mesh>
+
+      {/* Corona glow */}
+      <mesh ref={coronaRef}>
+        <sphereGeometry args={[radius * 1.28, 32, 32]} />
+        <meshBasicMaterial color="#fb923c" transparent opacity={0.22} depthWrite={false} />
+      </mesh>
+
+      {/* Thin translucent wireframe shell (ILLUSTRATIVE) */}
+      <mesh ref={shellRef}>
+        <icosahedronGeometry args={[radius * 1.12, 2]} />
+        <meshBasicMaterial color="#fbbf24" wireframe transparent opacity={0.26} />
+      </mesh>
+
+      {/* Instanced solar-wind chevrons streaming outward (ILLUSTRATIVE) */}
+      <instancedMesh ref={chevronRef} args={[undefined, undefined, chevronCount]}>
+        <coneGeometry args={[0.075, 0.2, 4]} />
+        <meshBasicMaterial color="#fbbf24" transparent opacity={0.75} />
+      </instancedMesh>
+    </group>
+  );
+}

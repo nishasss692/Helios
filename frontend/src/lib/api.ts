@@ -36,17 +36,19 @@ export interface DemoDataSet {
   clock2: ClockBundle;
   geometryEarth: GeometrySeries;
   geometryMars: GeometrySeries;
+  geometryOrbits?: { earth: GeometrySeries; mars: GeometrySeries };
   results: ResultsPayload;
   toolCalls: Record<string, ToolCallRecord>;
 }
 
 export async function loadDemoDataSet(): Promise<DemoDataSet> {
-  const [manifest, clock1, clock2, geomEarthWrap, geomMarsWrap, results, toolCalls] = await Promise.all([
+  const [manifest, clock1, clock2, geomEarthWrap, geomMarsWrap, geomOrbits, results, toolCalls] = await Promise.all([
     fetchJson<DemoManifest>("/demo-data/manifest.json"),
     fetchJson<ClockBundle>("/demo-data/clock_1.json"),
     fetchJson<ClockBundle>("/demo-data/clock_2.json"),
     fetchJson<{ geometry: GeometrySeries }>("/demo-data/geometry_earth.json"),
     fetchJson<{ geometry: GeometrySeries }>("/demo-data/geometry_mars.json"),
+    fetchJson<{ earth: GeometrySeries; mars: GeometrySeries }>("/demo-data/geometry_orbits.json").catch(() => undefined),
     fetchJson<ResultsPayload>("/demo-data/results.json"),
     fetchJson<Record<string, ToolCallRecord>>("/demo-data/tool_calls.json"),
   ]);
@@ -73,6 +75,7 @@ export async function loadDemoDataSet(): Promise<DemoDataSet> {
         clock2,
         geometryEarth: geomEarthWrap.geometry,
         geometryMars: geomMarsWrap.geometry,
+        geometryOrbits: geomOrbits,
         results: liveResults,
         toolCalls,
       };
@@ -87,6 +90,7 @@ export async function loadDemoDataSet(): Promise<DemoDataSet> {
     clock2,
     geometryEarth: geomEarthWrap.geometry,
     geometryMars: geomMarsWrap.geometry,
+    geometryOrbits: geomOrbits,
     results,
     toolCalls,
   };

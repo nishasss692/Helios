@@ -26,7 +26,7 @@ from core.ingestion.loader import _load_unfiltered_dataset, load_dataset
 from core.ingestion.normalize import CMEAnalysis
 from core.physics.dbm import AU_KM, position_km
 from core.physics.ensemble import assimilate_shock, dedupe_analyses, run_cme_ensemble
-from core.physics.geometry import GeometryConfig, compute_geometry_series, earth_link_geometry
+from core.physics.geometry import GeometryConfig, body_states, compute_geometry_series, earth_link_geometry
 from core.risk_scheduler import EnsembleRiskInput, RiskConfig, compute_hourly_risk, schedule_jobs
 from server.api.artifacts import (
     artifacts_dir,
@@ -467,6 +467,27 @@ def create_app(
                 detail=f"Ephemeris unavailable (missing data/ephemeris/de440s.bsp): {exc}",
             ) from exc
         return resolved_as_of, {"geometry": series.model_dump(mode="json")}, {}
+
+    @application.get("/bodies/state")
+    @audited_tool("get_bodies_state")
+    def get_bodies_state(
+        as_of: str | None = Query(default=None),
+        bodies: str = Query(default="sun,earth,mars,moon"),
+        x_replay_session: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        resolved_as_of, _ = _resolve_as_of_and_session(as_of, x_replay_session)
+        cutoff = _parse_utc_dt(resolved_as_of, "as_of")
+        body_tuple = tuple(b.strip() for b in bodies.split(",") if b.strip())
+        try:
+            state = body_states(cutoff, bodies=body_tuple)
+        except KeyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Ephemeris unavailable (missing data/ephemeris/de440s.bsp): {exc}",
+            ) from exc
+        return resolved_as_of, state, {}
 
     @application.post("/ensembles")
     @audited_tool("create_ensemble")

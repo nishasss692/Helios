@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatBodyLabel,
   interpolatedRadiusAu,
   isHindsightEvent,
   isTruthVisible,
   riskColorAndLabel,
   scalePositionAu,
   scaleRadiusAu,
+  selectQualityTier,
 } from "./helpers";
 
 describe("distance scaling helpers", () => {
@@ -19,6 +21,35 @@ describe("distance scaling helpers", () => {
     expect(pos[0]).toBeCloseTo(12); // sqrt(4) * 6
     expect(scaleRadiusAu(4, "compressed", 6)).toBeCloseTo(12);
     expect(scalePositionAu([0, 0, 0], "compressed", 6)).toEqual([0, 0, 0]);
+  });
+
+  it("preserves monotonic ordering in compressed mode", () => {
+    const radii = [0.05, 0.25, 0.72, 1.0, 1.52, 2.4];
+    const scaled = radii.map((r) => scaleRadiusAu(r, "compressed", 6));
+    for (let i = 1; i < scaled.length; i += 1) {
+      expect(scaled[i]).toBeGreaterThan(scaled[i - 1]);
+    }
+    const vecs = radii.map((r) => scalePositionAu([r * 0.6, r * 0.8, 0], "compressed", 6));
+    const norms = vecs.map(([x, , z]) => Math.hypot(x, z));
+    for (let i = 1; i < norms.length; i += 1) {
+      expect(norms[i]).toBeGreaterThan(norms[i - 1]);
+    }
+  });
+});
+
+describe("label formatting and quality-tier selection", () => {
+  it("formats body labels with distance and optional speed, or unavailable", () => {
+    expect(formatBodyLabel("EARTH", 0.987, 29.97)).toBe("EARTH · 0.99 AU · 29.97 km/s");
+    expect(formatBodyLabel("MARS", 1.653, null)).toBe("MARS · 1.65 AU");
+    expect(formatBodyLabel("SOL", null, undefined)).toBe("SOL · n/a");
+  });
+
+  it("selects quality tier from FPS and reduced-motion preference", () => {
+    expect(selectQualityTier(60, false)).toBe("high");
+    expect(selectQualityTier(50, false)).toBe("high");
+    expect(selectQualityTier(45, false)).toBe("medium");
+    expect(selectQualityTier(22, false)).toBe("low");
+    expect(selectQualityTier(60, true)).toBe("low");
   });
 });
 

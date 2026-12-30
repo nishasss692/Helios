@@ -237,3 +237,53 @@ def earth_link_geometry(
             "conjunction_windows": [],
         }
     )
+
+
+def body_states(
+    as_of: datetime,
+    bodies: tuple[str, ...] = ("sun", "earth", "mars", "moon"),
+    config: GeometryConfig | None = None,
+) -> dict[str, object]:
+    """Return heliocentric positions (AU), Sun distances (AU), speeds (km/s), and Earth-Mars link metrics at ``as_of``."""
+    cfg = config or GeometryConfig()
+    cutoff = _require_utc(as_of)
+    ts, eph = _load_ephemeris(cfg.ephemeris_dir, cfg.ephemeris_file)
+    sf_t = ts.from_datetimes([cutoff])
+
+    sun = eph[_SKYFIELD_BODY_NAMES["sun"]]
+    earth = eph[_SKYFIELD_BODY_NAMES["earth"]]
+    mars = eph[_SKYFIELD_BODY_NAMES["mars"]]
+
+    states: dict[str, dict[str, object]] = {}
+    for name in bodies:
+        key = name.strip().lower()
+        if key not in _SKYFIELD_BODY_NAMES:
+            raise KeyError(f"Unsupported body {name!r}; expected one of {tuple(_SKYFIELD_BODY_NAMES)}")
+        if key == "sun":
+            states[key] = {
+                "position_au": [0.0, 0.0, 0.0],
+                "distance_sun_au": 0.0,
+                "speed_kms": 0.0,
+            }
+            continue
+        body_obj = eph[_SKYFIELD_BODY_NAMES[key]]
+        rel = (body_obj - sun).at(sf_t)
+        xyz = rel.xyz.au[:, 0]
+        vel = rel.velocity.km_per_s[:, 0]
+        pos_list = [float(xyz[0]), float(xyz[1]), float(xyz[2])]
+        states[key] = {
+            "position_au": pos_list,
+            "distance_sun_au": float(np.linalg.norm(xyz)),
+            "speed_kms": float(np.linalg.norm(vel)),
+        }
+
+    obs_mars = earth.at(sf_t).observe(mars)
+    earth_mars_distance_au = float(obs_mars.distance().au[0])
+    earth_mars_light_time_s = float(obs_mars.light_time[0] * 86400.0)
+
+    return {
+        "as_of": cutoff.isoformat(),
+        "bodies": states,
+        "earth_mars_distance_au": earth_mars_distance_au,
+        "earth_mars_light_time_s": earth_mars_light_time_s,
+    }

@@ -56,6 +56,60 @@ export function createSunTexture(): THREE.CanvasTexture | null {
   }
 }
 
+export function createEarthCloudsTexture(size = 512): THREE.CanvasTexture | null {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size / 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const rand = makeRng(777);
+    for (let i = 0; i < 240; i += 1) {
+      const x = rand() * canvas.width;
+      const y = (0.08 + rand() * 0.84) * canvas.height;
+      const w = (12 + rand() * 44) * (size / 512);
+      const h = (3 + rand() * 10) * (size / 512);
+      ctx.beginPath();
+      ctx.ellipse(x, y, w, h, (rand() - 0.5) * 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.18 + rand() * 0.35})`;
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+export function createMarsBumpTexture(size = 512): THREE.CanvasTexture | null {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size / 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const rand = makeRng(909);
+    for (let i = 0; i < 280; i += 1) {
+      const x = rand() * canvas.width;
+      const y = rand() * canvas.height;
+      const r = (2 + rand() * 12) * (size / 512);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = rand() > 0.5 ? "rgba(210,210,210,0.35)" : "rgba(45,45,45,0.4)";
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
 export function createEarthTexture(): THREE.CanvasTexture | null {
   try {
     const canvas = document.createElement("canvas");

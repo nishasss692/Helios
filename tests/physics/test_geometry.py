@@ -8,6 +8,7 @@ from core.physics.geometry import (
     DEFAULT_EPHEMERIS_DIR,
     DEFAULT_EPHEMERIS_FILE,
     GeometryConfig,
+    body_states,
     compute_geometry_series,
 )
 from core.physics.missions import resolve_target_body
@@ -62,3 +63,24 @@ def test_nov2023_mars_conjunction_occlusion_and_stations():
     assert cw.moratorium_start is not None and cw.moratorium_end is not None
     assert cw.moratorium_start <= datetime(2023, 11, 11, 0, 0, tzinfo=timezone.utc)
     assert cw.moratorium_end >= datetime(2023, 11, 25, 0, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.skipif(not HAS_DE440S, reason=SKIP_REASON)
+def test_body_states_speeds_and_horizons_consistency():
+    fixture = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    rec = fixture["records"][0]
+    ts = datetime.fromisoformat(rec["timestamp_utc"].replace("Z", "+00:00"))
+    res = body_states(ts)
+
+    bodies = res["bodies"]
+    assert set(bodies.keys()) == {"sun", "earth", "mars", "moon"}
+    assert bodies["sun"]["distance_sun_au"] == 0.0
+    assert bodies["sun"]["speed_kms"] == 0.0
+    assert 29.2 <= bodies["earth"]["speed_kms"] <= 30.3
+    assert 21.9 <= bodies["mars"]["speed_kms"] <= 26.5
+    assert 0.98 <= bodies["earth"]["distance_sun_au"] <= 1.02
+    assert 1.38 <= bodies["mars"]["distance_sun_au"] <= 1.67
+
+    lt_err = abs(res["earth_mars_light_time_s"] - rec["light_time_s"])
+    assert lt_err < 0.5
+    assert abs(res["earth_mars_distance_au"] * 499.00478 - res["earth_mars_light_time_s"]) < 0.1

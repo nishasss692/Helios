@@ -87,6 +87,28 @@ def export_demo_data(out_dir: Path = Path("frontend/public/demo-data")) -> None:
             "/geometry",
             params={"mission": "mars-demo", "start": GEOM_START, "end": GEOM_END, "step_min": 60, "as_of": CLOCK_1},
         ).json()["result"]
+        orbit_earth = client.get(
+            "/geometry",
+            params={
+                "mission": "earth-demo",
+                "start": "2023-01-01T00:00:00Z",
+                "end": "2023-12-31T00:00:00Z",
+                "step_min": 1440,
+                "as_of": CLOCK_1,
+            },
+        ).json()["result"]
+        orbit_mars = client.get(
+            "/geometry",
+            params={
+                "mission": "mars-demo",
+                "start": "2022-02-13T00:00:00Z",
+                "end": "2023-12-31T00:00:00Z",
+                "step_min": 1440,
+                "as_of": CLOCK_1,
+            },
+        ).json()["result"]
+        bodies_state_1 = client.get("/bodies/state", params={"as_of": CLOCK_1}).json()["result"]
+        bodies_state_2 = client.get("/bodies/state", params={"as_of": CLOCK_2}).json()["result"]
         results = client.get("/results").json()
 
         # Run 1 (Clock 1)
@@ -153,6 +175,10 @@ def export_demo_data(out_dir: Path = Path("frontend/public/demo-data")) -> None:
         _write_json(out_dir / "missions.json", missions)
         _write_json(out_dir / "geometry_earth.json", geom_earth)
         _write_json(out_dir / "geometry_mars.json", geom_mars)
+        _write_json(
+            out_dir / "geometry_orbits.json",
+            {"earth": orbit_earth["geometry"], "mars": orbit_mars["geometry"]},
+        )
         _write_json(out_dir / "results.json", results)
         _write_json(out_dir / "tool_calls.json", all_tool_calls)
         _write_json(
@@ -161,6 +187,7 @@ def export_demo_data(out_dir: Path = Path("frontend/public/demo-data")) -> None:
                 "clock": CLOCK_1,
                 "obs_mode": "latency",
                 "obs_latency_h": 2.0,
+                "bodies_state": bodies_state_1,
                 "cmes": cmes_1,
                 "ensemble": prior_meta,
                 "track": prior_track,
@@ -176,6 +203,7 @@ def export_demo_data(out_dir: Path = Path("frontend/public/demo-data")) -> None:
                 "clock": CLOCK_2,
                 "obs_mode": "latency",
                 "obs_latency_h": 2.0,
+                "bodies_state": bodies_state_2,
                 "cmes": cmes_2,
                 "ensemble": post_meta,
                 "track": post_track,

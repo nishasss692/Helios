@@ -2,6 +2,49 @@
   "clock": "2023-11-25T06:30:00+00:00",
   "obs_mode": "latency",
   "obs_latency_h": 2.0,
+  "bodies_state": {
+    "as_of": "2023-11-25T06:30:00+00:00",
+    "bodies": {
+      "sun": {
+        "position_au": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "distance_sun_au": 0.0,
+        "speed_kms": 0.0
+      },
+      "earth": {
+        "position_au": [
+          0.45754801606916917,
+          0.8025878297930278,
+          0.3479077199192788
+        ],
+        "distance_sun_au": 0.9871865037165704,
+        "speed_kms": 30.157192659873775
+      },
+      "mars": {
+        "position_au": [
+          -0.7890271780267136,
+          -1.197675938883039,
+          -0.5280590980753683
+        ],
+        "distance_sun_au": 1.528344841095863,
+        "speed_kms": 24.05570484334121
+      },
+      "moon": {
+        "position_au": [
+          0.45958142198417873,
+          0.8039005567148589,
+          0.3485252859004612
+        ],
+        "distance_sun_au": 0.9894145053674209,
+        "speed_kms": 31.08081661985138
+      }
+    },
+    "earth_mars_distance_au": 2.5144369278152308,
+    "earth_mars_light_time_s": 1254.7160556340884
+  },
   "cmes": {
     "obs_mode": "latency",
     "cmes": [
@@ -330,7 +373,7 @@
       "p95": 718.1685922648285
     },
     "ess": 578.5508597757404,
-    "thinned_points_ref": "C:\\Users\\nisha\\AppData\\Local\\Temp\\tmp9f3z5x2g\\artifacts\\ens_b39c928343174570_post_thinned.npz",
+    "thinned_points_ref": "C:\\Users\\nisha\\AppData\\Local\\Temp\\tmp0_8ht6xo\\artifacts\\ens_b39c928343174570_post_thinned.npz",
     "prior_ref": "ens_b39c928343174570",
     "config_version": "priors-v1.1"
   },
@@ -8321,8 +8364,8 @@
         }
       ],
       "source_tool_call_ids": [
-        "tc_98dab47b90c3",
-        "tc_f1d3ae1c5a79"
+        "tc_9bdec8933fc3",
+        "tc_703d7c1af951"
       ]
     },
     "mars-demo": {
@@ -9080,8 +9123,8 @@
         }
       ],
       "source_tool_call_ids": [
-        "tc_98dab47b90c3",
-        "tc_f1d3ae1c5a79"
+        "tc_9bdec8933fc3",
+        "tc_703d7c1af951"
       ]
     }
   },
@@ -9130,22 +9173,22 @@
         "infeasible": []
       },
       "source_tool_call_ids": [
-        "tc_98dab47b90c3",
-        "tc_f1d3ae1c5a79",
-        "tc_dd1506d055ae",
-        "tc_add7da5b3ac0",
-        "tc_8181795d1c37"
+        "tc_9bdec8933fc3",
+        "tc_703d7c1af951",
+        "tc_4c48a804d74f",
+        "tc_228fd1fa153c",
+        "tc_4e08724b2499"
       ],
       "ensemble_ids": [
         "ens_3199d6a462c9645d"
       ],
       "frozen_plan_id": "plan_a0656fc415ea07fb"
     },
-    "created_at": "2026-12-23T11:17:21.264715+00:00",
-    "updated_at": "2026-12-23T11:17:21.264715+00:00"
+    "created_at": "2026-12-30T03:49:47.635842+00:00",
+    "updated_at": "2026-12-30T03:49:47.635842+00:00"
   },
   "diff_vs_prior": {
-    "tool_call_id": "tc_fd94aaea0d31",
+    "tool_call_id": "tc_80312ed9a935",
     "tool": "diff_plans",
     "as_of": "2023-11-25T06:30:00+00:00",
     "config_version": "0.1.1",
@@ -9191,7 +9234,7 @@
       ],
       "why_no_revision_helped": "Exhausted 3 loops (['increase_duration_36h', 'add_early_margin_6h']); remaining failures: ['disturbance_36h:SYNTH-SCI-1(loss_frac=1.00>0.15)']",
       "rendered_brief": "Decision summary: status=needs_human, plan=plan_1fa5ef8a13f0405b (plan_status=proposed, ensemble=ens_3199d6a462c9645d, hit_prob=0.9912).\nJobs:\n- Job SYNTH-CMD-1: action=hold_until, window=2023-11-24T06:00:00Z..2023-11-24T07:00:00Z, loss=0.0\n- Job SYNTH-SCI-1: action=hold_until, window=2023-11-26T16:00:00Z..2023-11-26T18:00:00Z, loss=0.0\nRed Team: passed=False, failures=disturbance_36h:SYNTH-SCI-1(loss_frac=1.00>0.15), revised=yes.\nAvoidable failures: SYNTH-SCI-1@disturbance_36h; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed=True, violations=[].\nObservation: obs_mode=latency, assimilated=yes, ess_before=578.5508597757404.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
-      "raw_brief": "Decision summary: status=needs_human, plan={{tc_8181795d1c37.result.plan.plan_id}} (plan_status={{tc_8181795d1c37.result.plan.status}}, ensemble={{tc_f1d3ae1c5a79.result.ensemble.ensemble_id}}, hit_prob={{tc_f1d3ae1c5a79.result.ensemble.hit_prob}}).\nJobs:\n- Job {{tc_8181795d1c37.result.schedule_plan.assignments.0.job_id}}: action={{tc_8181795d1c37.result.schedule_plan.assignments.0.action}}, window={{tc_8181795d1c37.result.schedule_plan.assignments.0.window_start}}..{{tc_8181795d1c37.result.schedule_plan.assignments.0.window_end}}, loss={{tc_8181795d1c37.result.schedule_plan.assignments.0.loss_prob}}\n- Job {{tc_8181795d1c37.result.schedule_plan.assignments.1.job_id}}: action={{tc_8181795d1c37.result.schedule_plan.assignments.1.action}}, window={{tc_8181795d1c37.result.schedule_plan.assignments.1.window_start}}..{{tc_8181795d1c37.result.schedule_plan.assignments.1.window_end}}, loss={{tc_8181795d1c37.result.schedule_plan.assignments.1.loss_prob}}\nRed Team: passed={{tc_70d3fce453ef.result.passed}}, failures={{tc_70d3fce453ef.result.failures_summary}}, revised=yes.\nAvoidable failures: {{tc_70d3fce453ef.result.avoidable_summary}}; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed={{tc_5a8b52434844.result.passed}}, violations={{tc_5a8b52434844.result.violations}}.\nObservation: obs_mode={{tc_936215b3eeba.result.obs_mode}}, assimilated=yes, ess_before={{tc_f1d3ae1c5a79.result.ess_before}}.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
+      "raw_brief": "Decision summary: status=needs_human, plan={{tc_4e08724b2499.result.plan.plan_id}} (plan_status={{tc_4e08724b2499.result.plan.status}}, ensemble={{tc_703d7c1af951.result.ensemble.ensemble_id}}, hit_prob={{tc_703d7c1af951.result.ensemble.hit_prob}}).\nJobs:\n- Job {{tc_4e08724b2499.result.schedule_plan.assignments.0.job_id}}: action={{tc_4e08724b2499.result.schedule_plan.assignments.0.action}}, window={{tc_4e08724b2499.result.schedule_plan.assignments.0.window_start}}..{{tc_4e08724b2499.result.schedule_plan.assignments.0.window_end}}, loss={{tc_4e08724b2499.result.schedule_plan.assignments.0.loss_prob}}\n- Job {{tc_4e08724b2499.result.schedule_plan.assignments.1.job_id}}: action={{tc_4e08724b2499.result.schedule_plan.assignments.1.action}}, window={{tc_4e08724b2499.result.schedule_plan.assignments.1.window_start}}..{{tc_4e08724b2499.result.schedule_plan.assignments.1.window_end}}, loss={{tc_4e08724b2499.result.schedule_plan.assignments.1.loss_prob}}\nRed Team: passed={{tc_8ab6dd601569.result.passed}}, failures={{tc_8ab6dd601569.result.failures_summary}}, revised=yes.\nAvoidable failures: {{tc_8ab6dd601569.result.avoidable_summary}}; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed={{tc_bcfff579105f.result.passed}}, violations={{tc_bcfff579105f.result.violations}}.\nObservation: obs_mode={{tc_2c76bcf35442.result.obs_mode}}, assimilated=yes, ess_before={{tc_703d7c1af951.result.ess_before}}.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
       "redteam": {
         "plan_id": "plan_1fa5ef8a13f0405b",
         "config_version": "redteam-v0",
@@ -9353,8 +9396,8 @@
           "trigger": "2023-11-22T21:36:00-CME-001"
         },
         "tool_call_ids": [],
-        "duration_ms": 0.08210004307329655,
-        "created_at": "2026-12-23T11:17:19.765124+00:00"
+        "duration_ms": 0.15169999096542597,
+        "created_at": "2026-12-30T03:49:45.924505+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9368,10 +9411,10 @@
           "rationale_code": "earth_directed"
         },
         "tool_call_ids": [
-          "tc_936215b3eeba"
+          "tc_2c76bcf35442"
         ],
-        "duration_ms": 147.7388000348583,
-        "created_at": "2026-12-23T11:17:19.927442+00:00"
+        "duration_ms": 127.62119999388233,
+        "created_at": "2026-12-30T03:49:46.070756+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9380,8 +9423,8 @@
         "state": "forecast_ready",
         "input_hash": "c05ff961d9b58840",
         "output": {
-          "ensemble_tc_id": "tc_f1d3ae1c5a79",
-          "prior_tc_id": "tc_98dab47b90c3",
+          "ensemble_tc_id": "tc_703d7c1af951",
+          "prior_tc_id": "tc_9bdec8933fc3",
           "posterior_ensemble_id": "ens_3199d6a462c9645d",
           "assimilated": true,
           "assimilated_obs_ids": [
@@ -9390,11 +9433,11 @@
           "obs_mode": "latency"
         },
         "tool_call_ids": [
-          "tc_98dab47b90c3",
-          "tc_f1d3ae1c5a79"
+          "tc_9bdec8933fc3",
+          "tc_703d7c1af951"
         ],
-        "duration_ms": 444.42040007561445,
-        "created_at": "2026-12-23T11:17:20.383700+00:00"
+        "duration_ms": 708.2976999809034,
+        "created_at": "2026-12-30T03:49:46.813890+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9407,10 +9450,10 @@
           "high_risk_fallback_jobs": []
         },
         "tool_call_ids": [
-          "tc_0b49891cf08d"
+          "tc_a4fc2b2e6953"
         ],
-        "duration_ms": 330.8714999584481,
-        "created_at": "2026-12-23T11:17:20.727097+00:00"
+        "duration_ms": 228.6039000027813,
+        "created_at": "2026-12-30T03:49:47.074371+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9563,10 +9606,10 @@
           ]
         },
         "tool_call_ids": [
-          "tc_816d15549eb4"
+          "tc_e639d4dbc56c"
         ],
-        "duration_ms": 12.420900049619377,
-        "created_at": "2026-12-23T11:17:20.746490+00:00"
+        "duration_ms": 17.70359999500215,
+        "created_at": "2026-12-30T03:49:47.105284+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9580,10 +9623,10 @@
           "violations": []
         },
         "tool_call_ids": [
-          "tc_bc3f85cc4510"
+          "tc_bf6a953a52e1"
         ],
-        "duration_ms": 9.8483000183478,
-        "created_at": "2026-12-23T11:17:20.762383+00:00"
+        "duration_ms": 14.795200026128441,
+        "created_at": "2026-12-30T03:49:47.134291+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9595,8 +9638,8 @@
           "revision": "increase_duration_36h"
         },
         "tool_call_ids": [],
-        "duration_ms": 0.32160000409930944,
-        "created_at": "2026-12-23T11:17:20.768733+00:00"
+        "duration_ms": 0.6013999809511006,
+        "created_at": "2026-12-30T03:49:47.148840+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9609,10 +9652,10 @@
           "high_risk_fallback_jobs": []
         },
         "tool_call_ids": [
-          "tc_6f0f0b373a05"
+          "tc_2728fe30eb48"
         ],
-        "duration_ms": 325.09469997603446,
-        "created_at": "2026-12-23T11:17:21.101277+00:00"
+        "duration_ms": 167.7816000301391,
+        "created_at": "2026-12-30T03:49:47.330843+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9765,10 +9808,10 @@
           ]
         },
         "tool_call_ids": [
-          "tc_4b31ce3e6fe4"
+          "tc_a0b8732be802"
         ],
-        "duration_ms": 13.217099942266941,
-        "created_at": "2026-12-23T11:17:21.133204+00:00"
+        "duration_ms": 18.920700007583946,
+        "created_at": "2026-12-30T03:49:47.363900+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9782,10 +9825,10 @@
           "violations": []
         },
         "tool_call_ids": [
-          "tc_e5c10c4ca988"
+          "tc_74bd0d009221"
         ],
-        "duration_ms": 10.618500062264502,
-        "created_at": "2026-12-23T11:17:21.153806+00:00"
+        "duration_ms": 18.155199999455363,
+        "created_at": "2026-12-30T03:49:47.395511+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9797,8 +9840,8 @@
           "revision": "add_early_margin_6h"
         },
         "tool_call_ids": [],
-        "duration_ms": 0.3360999980941415,
-        "created_at": "2026-12-23T11:17:21.166353+00:00"
+        "duration_ms": 0.5425999988801777,
+        "created_at": "2026-12-30T03:49:47.414355+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9811,10 +9854,10 @@
           "high_risk_fallback_jobs": []
         },
         "tool_call_ids": [
-          "tc_8181795d1c37"
+          "tc_4e08724b2499"
         ],
-        "duration_ms": 113.89259994029999,
-        "created_at": "2026-12-23T11:17:21.286803+00:00"
+        "duration_ms": 255.36519999150187,
+        "created_at": "2026-12-30T03:49:47.685778+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9967,10 +10010,10 @@
           ]
         },
         "tool_call_ids": [
-          "tc_70d3fce453ef"
+          "tc_8ab6dd601569"
         ],
-        "duration_ms": 9.386899997480214,
-        "created_at": "2026-12-23T11:17:21.303869+00:00"
+        "duration_ms": 16.388599993661046,
+        "created_at": "2026-12-30T03:49:47.716694+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9984,10 +10027,10 @@
           "violations": []
         },
         "tool_call_ids": [
-          "tc_5a8b52434844"
+          "tc_bcfff579105f"
         ],
-        "duration_ms": 6.722999969497323,
-        "created_at": "2026-12-23T11:17:21.317775+00:00"
+        "duration_ms": 15.3895000112243,
+        "created_at": "2026-12-30T03:49:47.746920+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -9996,17 +10039,17 @@
         "state": "brief_rendered",
         "input_hash": "b3f13be3d414f233",
         "output": {
-          "raw_brief": "Decision summary: status=needs_human, plan={{tc_8181795d1c37.result.plan.plan_id}} (plan_status={{tc_8181795d1c37.result.plan.status}}, ensemble={{tc_f1d3ae1c5a79.result.ensemble.ensemble_id}}, hit_prob={{tc_f1d3ae1c5a79.result.ensemble.hit_prob}}).\nJobs:\n- Job {{tc_8181795d1c37.result.schedule_plan.assignments.0.job_id}}: action={{tc_8181795d1c37.result.schedule_plan.assignments.0.action}}, window={{tc_8181795d1c37.result.schedule_plan.assignments.0.window_start}}..{{tc_8181795d1c37.result.schedule_plan.assignments.0.window_end}}, loss={{tc_8181795d1c37.result.schedule_plan.assignments.0.loss_prob}}\n- Job {{tc_8181795d1c37.result.schedule_plan.assignments.1.job_id}}: action={{tc_8181795d1c37.result.schedule_plan.assignments.1.action}}, window={{tc_8181795d1c37.result.schedule_plan.assignments.1.window_start}}..{{tc_8181795d1c37.result.schedule_plan.assignments.1.window_end}}, loss={{tc_8181795d1c37.result.schedule_plan.assignments.1.loss_prob}}\nRed Team: passed={{tc_70d3fce453ef.result.passed}}, failures={{tc_70d3fce453ef.result.failures_summary}}, revised=yes.\nAvoidable failures: {{tc_70d3fce453ef.result.avoidable_summary}}; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed={{tc_5a8b52434844.result.passed}}, violations={{tc_5a8b52434844.result.violations}}.\nObservation: obs_mode={{tc_936215b3eeba.result.obs_mode}}, assimilated=yes, ess_before={{tc_f1d3ae1c5a79.result.ess_before}}.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
+          "raw_brief": "Decision summary: status=needs_human, plan={{tc_4e08724b2499.result.plan.plan_id}} (plan_status={{tc_4e08724b2499.result.plan.status}}, ensemble={{tc_703d7c1af951.result.ensemble.ensemble_id}}, hit_prob={{tc_703d7c1af951.result.ensemble.hit_prob}}).\nJobs:\n- Job {{tc_4e08724b2499.result.schedule_plan.assignments.0.job_id}}: action={{tc_4e08724b2499.result.schedule_plan.assignments.0.action}}, window={{tc_4e08724b2499.result.schedule_plan.assignments.0.window_start}}..{{tc_4e08724b2499.result.schedule_plan.assignments.0.window_end}}, loss={{tc_4e08724b2499.result.schedule_plan.assignments.0.loss_prob}}\n- Job {{tc_4e08724b2499.result.schedule_plan.assignments.1.job_id}}: action={{tc_4e08724b2499.result.schedule_plan.assignments.1.action}}, window={{tc_4e08724b2499.result.schedule_plan.assignments.1.window_start}}..{{tc_4e08724b2499.result.schedule_plan.assignments.1.window_end}}, loss={{tc_4e08724b2499.result.schedule_plan.assignments.1.loss_prob}}\nRed Team: passed={{tc_8ab6dd601569.result.passed}}, failures={{tc_8ab6dd601569.result.failures_summary}}, revised=yes.\nAvoidable failures: {{tc_8ab6dd601569.result.avoidable_summary}}; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed={{tc_bcfff579105f.result.passed}}, violations={{tc_bcfff579105f.result.violations}}.\nObservation: obs_mode={{tc_2c76bcf35442.result.obs_mode}}, assimilated=yes, ess_before={{tc_703d7c1af951.result.ess_before}}.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
           "rendered_brief": "Decision summary: status=needs_human, plan=plan_1fa5ef8a13f0405b (plan_status=proposed, ensemble=ens_3199d6a462c9645d, hit_prob=0.9912).\nJobs:\n- Job SYNTH-CMD-1: action=hold_until, window=2023-11-24T06:00:00Z..2023-11-24T07:00:00Z, loss=0.0\n- Job SYNTH-SCI-1: action=hold_until, window=2023-11-26T16:00:00Z..2023-11-26T18:00:00Z, loss=0.0\nRed Team: passed=False, failures=disturbance_36h:SYNTH-SCI-1(loss_frac=1.00>0.15), revised=yes.\nAvoidable failures: SYNTH-SCI-1@disturbance_36h; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed=True, violations=[].\nObservation: obs_mode=latency, assimilated=yes, ess_before=578.5508597757404.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines."
         },
         "tool_call_ids": [
-          "tc_f1d3ae1c5a79",
-          "tc_8181795d1c37",
-          "tc_70d3fce453ef",
-          "tc_5a8b52434844"
+          "tc_703d7c1af951",
+          "tc_4e08724b2499",
+          "tc_8ab6dd601569",
+          "tc_bcfff579105f"
         ],
-        "duration_ms": 0.5718999309465289,
-        "created_at": "2026-12-23T11:17:21.330328+00:00"
+        "duration_ms": 0.6441000150516629,
+        "created_at": "2026-12-30T03:49:47.777551+00:00"
       },
       {
         "run_id": "run_demo_2",
@@ -10026,7 +10069,7 @@
           ],
           "why_no_revision_helped": "Exhausted 3 loops (['increase_duration_36h', 'add_early_margin_6h']); remaining failures: ['disturbance_36h:SYNTH-SCI-1(loss_frac=1.00>0.15)']",
           "rendered_brief": "Decision summary: status=needs_human, plan=plan_1fa5ef8a13f0405b (plan_status=proposed, ensemble=ens_3199d6a462c9645d, hit_prob=0.9912).\nJobs:\n- Job SYNTH-CMD-1: action=hold_until, window=2023-11-24T06:00:00Z..2023-11-24T07:00:00Z, loss=0.0\n- Job SYNTH-SCI-1: action=hold_until, window=2023-11-26T16:00:00Z..2023-11-26T18:00:00Z, loss=0.0\nRed Team: passed=False, failures=disturbance_36h:SYNTH-SCI-1(loss_frac=1.00>0.15), revised=yes.\nAvoidable failures: SYNTH-SCI-1@disturbance_36h; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed=True, violations=[].\nObservation: obs_mode=latency, assimilated=yes, ess_before=578.5508597757404.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
-          "raw_brief": "Decision summary: status=needs_human, plan={{tc_8181795d1c37.result.plan.plan_id}} (plan_status={{tc_8181795d1c37.result.plan.status}}, ensemble={{tc_f1d3ae1c5a79.result.ensemble.ensemble_id}}, hit_prob={{tc_f1d3ae1c5a79.result.ensemble.hit_prob}}).\nJobs:\n- Job {{tc_8181795d1c37.result.schedule_plan.assignments.0.job_id}}: action={{tc_8181795d1c37.result.schedule_plan.assignments.0.action}}, window={{tc_8181795d1c37.result.schedule_plan.assignments.0.window_start}}..{{tc_8181795d1c37.result.schedule_plan.assignments.0.window_end}}, loss={{tc_8181795d1c37.result.schedule_plan.assignments.0.loss_prob}}\n- Job {{tc_8181795d1c37.result.schedule_plan.assignments.1.job_id}}: action={{tc_8181795d1c37.result.schedule_plan.assignments.1.action}}, window={{tc_8181795d1c37.result.schedule_plan.assignments.1.window_start}}..{{tc_8181795d1c37.result.schedule_plan.assignments.1.window_end}}, loss={{tc_8181795d1c37.result.schedule_plan.assignments.1.loss_prob}}\nRed Team: passed={{tc_70d3fce453ef.result.passed}}, failures={{tc_70d3fce453ef.result.failures_summary}}, revised=yes.\nAvoidable failures: {{tc_70d3fce453ef.result.avoidable_summary}}; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed={{tc_5a8b52434844.result.passed}}, violations={{tc_5a8b52434844.result.violations}}.\nObservation: obs_mode={{tc_936215b3eeba.result.obs_mode}}, assimilated=yes, ess_before={{tc_f1d3ae1c5a79.result.ess_before}}.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
+          "raw_brief": "Decision summary: status=needs_human, plan={{tc_4e08724b2499.result.plan.plan_id}} (plan_status={{tc_4e08724b2499.result.plan.status}}, ensemble={{tc_703d7c1af951.result.ensemble.ensemble_id}}, hit_prob={{tc_703d7c1af951.result.ensemble.hit_prob}}).\nJobs:\n- Job {{tc_4e08724b2499.result.schedule_plan.assignments.0.job_id}}: action={{tc_4e08724b2499.result.schedule_plan.assignments.0.action}}, window={{tc_4e08724b2499.result.schedule_plan.assignments.0.window_start}}..{{tc_4e08724b2499.result.schedule_plan.assignments.0.window_end}}, loss={{tc_4e08724b2499.result.schedule_plan.assignments.0.loss_prob}}\n- Job {{tc_4e08724b2499.result.schedule_plan.assignments.1.job_id}}: action={{tc_4e08724b2499.result.schedule_plan.assignments.1.action}}, window={{tc_4e08724b2499.result.schedule_plan.assignments.1.window_start}}..{{tc_4e08724b2499.result.schedule_plan.assignments.1.window_end}}, loss={{tc_4e08724b2499.result.schedule_plan.assignments.1.loss_prob}}\nRed Team: passed={{tc_8ab6dd601569.result.passed}}, failures={{tc_8ab6dd601569.result.failures_summary}}, revised=yes.\nAvoidable failures: {{tc_8ab6dd601569.result.avoidable_summary}}; revisions exhausted without resolving avoidable failures or verifier violations.\nVerifier: passed={{tc_bcfff579105f.result.passed}}, violations={{tc_bcfff579105f.result.violations}}.\nObservation: obs_mode={{tc_2c76bcf35442.result.obs_mode}}, assimilated=yes, ess_before={{tc_703d7c1af951.result.ess_before}}.\nWhat would change this plan: a usable upstream shock observation under the active obs_mode, a later as_of, or updated job queue deadlines.",
           "redteam": {
             "plan_id": "plan_1fa5ef8a13f0405b",
             "config_version": "redteam-v0",
@@ -10178,12 +10221,12 @@
           }
         },
         "tool_call_ids": [
-          "tc_8181795d1c37",
-          "tc_70d3fce453ef",
-          "tc_5a8b52434844"
+          "tc_4e08724b2499",
+          "tc_8ab6dd601569",
+          "tc_bcfff579105f"
         ],
-        "duration_ms": 0.07660000119358301,
-        "created_at": "2026-12-23T11:17:21.343151+00:00"
+        "duration_ms": 0.07240002742037177,
+        "created_at": "2026-12-30T03:49:47.802267+00:00"
       }
     ]
   }

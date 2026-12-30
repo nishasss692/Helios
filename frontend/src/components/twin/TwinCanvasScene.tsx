@@ -1,0 +1,345 @@
+import { Line, OrbitControls, PerformanceMonitor } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import {
+  interpolatedRadiusAu,
+  scalePositionAu,
+  scaleRadiusAu,
+  selectQualityTier,
+  type DistanceScaleMode,
+  type QualityTier,
+} from "../../lib/helpers";
+import type {
+  BodiesStatePayload,
+  CmeItem,
+  EnsemblePoint,
+  EnsembleSummary,
+  EnsembleTrack,
+  GeometrySeries,
+} from "../../types";
+import { DaisPlatform } from "./DaisPlatform";
+import { OrbitRings } from "./OrbitRings";
+import { EarthPlanetSystem, MarsPlanetSystem } from "./PlanetSystem";
+import { PostEffects } from "./PostEffects";
+import { SolarSystemBackdrop } from "./SolarSystemBackdrop";
+import { SunShaderMesh } from "./SunShaderMesh";
+import { Twin3DCallouts } from "./TwinHudOverlay";
+
+export type CameraPreset = "cinematic" | "top" | "link";
+
+function CameraController({
+  preset,
+  earthPos,
+  marsPos,
+  reducedMotion,
+}: {
+  preset: CameraPreset;
+  earthPos: [number, number, number];
+  marsPos: [number, number, number];
+  reducedMotion: boolean;
+}) {
+  const { camera } = useThree();
+  const basePos = useMemo<[number, number, number]>(() => {
+    if (preset === "top") return [0, 21, 0.01];
+    if (preset === "link") {
+      return [
+        (earthPos[0] + marsPos[0]) * 0.5,
+        8.5,
+        (earthPos[2] + marsPos[2]) * 0.5 + 11.5,
+      ];
+    }
+    // Position camera perpendicular to the Sun-Earth axis so Earth sits lower-left
+    // and Mars sits on the right, keeping both clear of bottom HUD cards and SOL callout.
+    const alpha = Math.atan2(earthPos[2], earthPos[0]);
+    const theta = alpha - 1.15;
+    const radius = 16.4;
+    return [Math.cos(theta) * radius, 5.6, Math.sin(theta) * radius];
+  }, [preset, earthPos, marsPos]);
+
+  useEffect(() => {
+    camera.position.set(...basePos);
+    camera.lookAt(0, 0, 0);
+  }, [camera, basePos]);
+
+  useFrame(({ clock }) => {
+    if (reducedMotion || preset !== "cinematic") return;
+    const t = clock.getElapsedTime();
+    camera.position.x = basePos[0] + Math.sin(t * 0.08) * 0.65;
+  });
+
+  return null;
+}
+
+function EnsembleInstancedPoints({
+  points,
+  rMedianAu,
+  scaleMode,
+  reducedMotion,
+}: {
+  points: EnsemblePoint[];
+  rMedianAu: number;
+  scaleMode: DistanceScaleMode;
+  reducedMotion: boolean;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const color = useMemo(() => new THREE.Color(), []);
+
+  const baseCoords = useMemo(() => {
+    const medianArrH =
+      points.reduce((acc, p) => acc + p.arrival_hours, 0) / Math.max(points.length, 1);
+    return points.map((pt, idx) => {
+      const ratio = medianArrH > 0 ? medianArrH / Math.max(pt.arrival_hours, 1) : 1;
+      const rAu = Math.max(0.15, Math.min(2.2, rMedianAu * ratio));
+      const rScene = scaleRadiusAu(rAu, scaleMode);
+      const lonRad = (pt.cme_lon_deg * Math.PI) / 180;
+      const latRad = (pt.cme_lat_deg * Math.PI) / 180;
+      const spreadTheta = ((idx % 17) - 8) * (pt.half_angle_deg / 18) * (Math.PI / 180);
+      const spreadPhi = (((idx * 7) % 13) - 6) * (pt.half_angle_deg / 22) * (Math.PI / 180);
+      const theta = lonRad + spreadTheta;
+      const phi = latRad + spreadPhi;
+      return {
+        ux: Math.cos(phi) * Math.cos(theta),
+        uy: Math.sin(phi),
+        uz: -Math.cos(phi) * Math.sin(theta),
+        rScene,
+        scale: pt.is_hit ? 1.1 : 0.72,
+        phase: (idx * 0.37) % (Math.PI * 2),
+        hex: pt.is_hit ? "#4cc9f0" : pt.is_flank ? "#fb923c" : "#fbbf24",
+      };
+    });
+  }, [points, rMedianAu, scaleMode]);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    baseCoords.forEach((b, idx) => {
+      dummy.position.set(b.ux * b.rScene, b.uy * b.rScene, b.uz * b.rScene);
+      dummy.scale.setScalar(b.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      color.set(b.hex);
+      mesh.setColorAt(idx, color);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [baseCoords, dummy, color]);
+
+  useFrame(({ clock }) => {
+    if (reducedMotion) return;
+    const mesh = meshRef.current;
+    if (!mesh || baseCoords.length === 0) return;
+    const t = clock.getElapsedTime();
+    for (let idx = 0; idx < baseCoords.length; idx += 1) {
+      const b = baseCoords[idx];
+      const streamOffset = ((t * 0.25 + b.phase) % 1) * 0.12;
+      const r = b.rScene * (0.94 + streamOffset);
+      dummy.position.set(b.ux * r, b.uy * r, b.uz * r);
+      dummy.scale.setScalar(b.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  if (points.length === 0) return null;
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, points.length]}>
+      <sphereGeometry args={[0.05, 8, 8]} />
+      <meshBasicMaterial />
+    </instancedMesh>
+  );
+}
+
+function CmeShell({
+  radiusAu,
+  halfAngleDeg,
+  lonDeg,
+  latDeg,
+  scaleMode,
+}: {
+  radiusAu: { p05: number; p50: number; p95: number };
+  halfAngleDeg: number;
+  lonDeg: number;
+  latDeg: number;
+  scaleMode: DistanceScaleMode;
+}) {
+  const halfRad = Math.min(Math.PI / 2.2, Math.max(0.1, (halfAngleDeg * Math.PI) / 180));
+  const lonRad = (lonDeg * Math.PI) / 180;
+  const latRad = (latDeg * Math.PI) / 180;
+
+  const shells = [
+    { r: scaleRadiusAu(radiusAu.p05, scaleMode), color: "#4cc9f0", opacity: 0.16, wireframe: true },
+    { r: scaleRadiusAu(radiusAu.p50, scaleMode), color: "#38bdf8", opacity: 0.16, wireframe: false },
+    { r: scaleRadiusAu(radiusAu.p95, scaleMode), color: "#fb923c", opacity: 0.24, wireframe: true },
+  ];
+
+  return (
+    <group rotation={[0, lonRad, latRad]}>
+      {shells.map((s, i) => {
+        if (s.r <= 0.05) return null;
+        const coneRadius = s.r * Math.tan(halfRad);
+        return (
+          <mesh key={i} position={[s.r / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <coneGeometry args={[coneRadius, s.r, 28, 1, true]} />
+            <meshBasicMaterial
+              color={s.color}
+              transparent
+              opacity={s.opacity}
+              wireframe={s.wireframe}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+export default function TwinCanvasScene({
+  clock,
+  earthPos,
+  marsPos,
+  moonPos,
+  stereoPos,
+  geometryOrbits,
+  geometryEarth,
+  geometryMars,
+  activeTrack,
+  activePoints,
+  activeEnsemble,
+  bodiesState,
+  cmes,
+  linkColor,
+  occluded,
+  scaleMode,
+  trueScale,
+  quality,
+  onQualityChange,
+  cameraPreset,
+  reducedMotion,
+}: {
+  clock: string;
+  earthPos: [number, number, number];
+  marsPos: [number, number, number];
+  moonPos: [number, number, number] | null;
+  stereoPos: [number, number, number];
+  geometryOrbits?: { earth: GeometrySeries; mars: GeometrySeries };
+  geometryEarth: GeometrySeries;
+  geometryMars: GeometrySeries;
+  activeTrack: EnsembleTrack;
+  activePoints: EnsemblePoint[];
+  activeEnsemble: EnsembleSummary;
+  bodiesState?: BodiesStatePayload;
+  cmes: CmeItem[];
+  linkColor: string;
+  occluded: boolean;
+  scaleMode: DistanceScaleMode;
+  trueScale: boolean;
+  quality: QualityTier;
+  onQualityChange: (q: QualityTier) => void;
+  cameraPreset: CameraPreset;
+  reducedMotion: boolean;
+}) {
+  const cmeRadius = useMemo(
+    () => interpolatedRadiusAu(activeTrack.track, clock),
+    [activeTrack.track, clock],
+  );
+  const lonDeg = activeTrack.direction.lon_deg ?? 0;
+  const latDeg = activeTrack.direction.lat_deg ?? 0;
+  const halfAngleDeg = activeTrack.direction.half_angle_deg ?? 35;
+
+  return (
+    <Canvas
+      camera={{ position: [0, 5.4, 15.8], fov: 45 }}
+      gl={{ preserveDrawingBuffer: true, antialias: quality !== "low" }}
+    >
+      <PerformanceMonitor
+        onIncline={() => onQualityChange(selectQualityTier(60, reducedMotion))}
+        onDecline={({ fps }) => onQualityChange(selectQualityTier(fps, reducedMotion))}
+      />
+      <color attach="background" args={["#03060f"]} />
+      <fog attach="fog" args={["#03060f", 28, 68]} />
+      <ambientLight intensity={0.55} />
+      <pointLight position={[0, 0.5, 0]} intensity={130} color="#fff7ed" />
+      <directionalLight position={[6, 12, 8]} intensity={0.7} color="#bae6fd" />
+
+      <CameraController
+        preset={cameraPreset}
+        earthPos={earthPos}
+        marsPos={marsPos}
+        reducedMotion={reducedMotion}
+      />
+
+      {/* Actual deep-space solar system backdrop */}
+      <SolarSystemBackdrop reducedMotion={reducedMotion} />
+      <DaisPlatform quality={quality} />
+      <OrbitRings
+        geometryOrbits={geometryOrbits}
+        fallbackEarth={geometryEarth}
+        fallbackMars={geometryMars}
+        scaleMode={scaleMode}
+      />
+
+      <SunShaderMesh radius={trueScale ? 0.25 : 1.25} reducedMotion={reducedMotion} />
+      <EarthPlanetSystem
+        position={earthPos}
+        moonPos={moonPos}
+        trueScale={trueScale}
+        reducedMotion={reducedMotion}
+      />
+      <MarsPlanetSystem
+        position={marsPos}
+        trueScale={trueScale}
+        reducedMotion={reducedMotion}
+      />
+
+      {/* STEREO-A spacecraft marker */}
+      <mesh position={stereoPos}>
+        <octahedronGeometry args={[0.13, 0]} />
+        <meshBasicMaterial color="#34d399" />
+      </mesh>
+
+      {/* Earth-to-Mars risk beam */}
+      <Line
+        points={[earthPos, marsPos]}
+        color={occluded ? "#64748b" : linkColor}
+        lineWidth={2.4}
+        dashed={occluded}
+        dashSize={0.3}
+        gapSize={0.25}
+      />
+
+      {cmeRadius && (
+        <>
+          <CmeShell
+            radiusAu={cmeRadius}
+            halfAngleDeg={halfAngleDeg}
+            lonDeg={lonDeg}
+            latDeg={latDeg}
+            scaleMode={scaleMode}
+          />
+          <EnsembleInstancedPoints
+            points={activePoints}
+            rMedianAu={cmeRadius.p50}
+            scaleMode={scaleMode}
+            reducedMotion={reducedMotion}
+          />
+        </>
+      )}
+
+      <Twin3DCallouts
+        earthPos={earthPos}
+        marsPos={marsPos}
+        bodiesState={bodiesState}
+        cmes={cmes}
+        clock={clock}
+        ensemble={activeEnsemble}
+      />
+
+      <PostEffects quality={quality} />
+      <OrbitControls enableDamping dampingFactor={0.07} maxPolarAngle={Math.PI / 2.05} />
+    </Canvas>
+  );
+}

@@ -153,3 +153,31 @@ export function detectWebGLSupport(): boolean {
     return false;
   }
 }
+
+export type QualityTier = "high" | "medium" | "low";
+
+export function selectQualityTier(fps: number, reducedMotion = false): QualityTier {
+  if (reducedMotion || fps < 30) return "low";
+  if (fps < 50) return "medium";
+  return "high";
+}
+
+export function formatBodyLabel(
+  name: string,
+  distanceAu: number | null | undefined,
+  speedKms?: number | null,
+): string {
+  const distStr = distanceAu != null ? `${distanceAu.toFixed(2)} AU` : "n/a";
+  if (speedKms != null) {
+    return `${name.toUpperCase()} · ${distStr} · ${speedKms.toFixed(2)} km/s`;
+  }
+  return `${name.toUpperCase()} · ${distStr}`;
+}
+
+export function prefersReducedMotion(): boolean {
+  try {
+    return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+  } catch {
+    return false;
+  }
+}
