@@ -7,9 +7,8 @@
 [![Pydantic v2](https://img.shields.io/badge/Pydantic-v2.6+-green.svg)](https://docs.pydantic.dev/)
 [![SQLite & DynamoDB](https://img.shields.io/badge/Storage-SQLite%20%7C%20DynamoDB-336791.svg?style=flat&logo=amazon-dynamodb)](https://aws.amazon.com/dynamodb/)
 [![Vite 5](https://img.shields.io/badge/Vite-5.4-646cff.svg?style=flat&logo=vite)](https://vitejs.dev/)
-[![Vitest](https://img.shields.io/badge/Vitest-7%20Tests%20Passing-green.svg?style=flat&logo=vitest)](https://vitest.dev/)
-[![Pytest](https://img.shields.io/badge/Pytest-129%20Tests%20Passing-brightgreen.svg?style=flat&logo=pytest)](https://pytest.org/)
-[![License: Research Prototype](https://img.shields.io/badge/License-Research%20Prototype-lightgrey.svg)]()
+[![Vitest](https://img.shields.io/badge/Vitest-10%20Tests%20Passing-green.svg?style=flat&logo=vitest)](https://vitest.dev/)
+[![Pytest](https://img.shields.io/badge/Pytest-132%20Tests%20Passing-brightgreen.svg?style=flat&logo=pytest)](https://pytest.org/)
 
 > **HELIOS** (*Heliocentric Ensembles, Link-Risk & Intelligent Operations Scheduler*) is a 3D solar-storm digital twin and mission operations scheduling platform for the Sun–Earth–Mars system. It propagates 5,000-member coronal mass ejection (CME) drag-based ensembles, assimilates upstream interplanetary shock (IPS) observations, fuses arrival probabilities with orbital geometry into hourly link risk, and orchestrates a **verified agent crew** with cryptographic tool-call provenance and human-in-the-loop approval.
 
@@ -32,9 +31,7 @@
    - [Step 3: Docker Containers (Backend + Frontend)](#step-3-docker-containers-backend--frontend)
    - [Step 4: Environment Variables](#step-4-environment-variables)
    - [Step 5: AWS Deployment Guides (Optional)](#step-5-aws-deployment-guides-optional)
-7. [Running the Test Suites & Validation Results](#7-running-the-test-suites--validation-results)
-8. [Operational Disclaimer & Known Limitations](#8-operational-disclaimer--known-limitations)
-9. [Citation & License](#9-citation--license)
+7. [Running the Test Suites](#7-running-the-test-suites)
 
 ---
 
@@ -63,7 +60,9 @@ Built with an obsidian dot-grid mission-control layout, left sidebar navigation,
 
 ### 60-Second Demo Walkthrough
 
-![HELIOS Heliocentric Twin](docs/figures/ui-twin-webgl-desktop.png)
+![HELIOS Solar System Digital Twin](docs/figures/ui-flat-1920x1080.png)
+
+![HELIOS Top-Down View & Mission Operations Drawer](docs/figures/ui-results-topdown-1920x1080.png)
 
 1. **0–15 s (`Twin`)**: Open the app in demo mode (`VITE_DEMO_MODE=1`) at `2023-11-23T19:00:00Z`. Note the always-visible banner (`Synthetic jobs. Heuristic risk weights. Mode: latency`), Sun–Earth–Mars geometry, CME `p05`/`p50`/`p95` cones, ~500 instanced points, and Earth–Mars link. Toggle `Distance scale: compressed` ↔ `linear` and `Renderer: 3D WebGL` ↔ `2D SVG`.
 2. **15–30 s (`Timeline`)**: Switch to **Timeline** and click `2023-11-25T06:30Z (STEREO-A Latency)` (or drag the scrubber). Verify the real Earth shock (`2023-11-25T07:59Z`) stays hidden before the clock; check **Reveal truth (hindsight)** to see it flagged as `[HINDSIGHT — AFTER CLOCK]`.
@@ -266,12 +265,12 @@ docker compose up --build
 
 ---
 
-## 7. Running the Test Suites & Validation Results
+## 7. Running the Test Suites
 
 ### Backend Lint, Tests & Demos
 ```powershell
 ruff check .
-python -m pytest -q                              # 129 offline tests (sockets blocked)
+python -m pytest -q                              # 132 offline tests (sockets blocked)
 
 # Offline Day-1 replay demos & static bundle export
 python -m scripts.demo_api_replay
@@ -282,43 +281,8 @@ python -m scripts.export_demo_data
 ### Frontend Unit, Smoke & E2E Tests
 ```powershell
 cd frontend
-npm test                                         # Vitest (7 tests: helpers + jsdom Day-1 smoke)
+npm test                                         # Vitest (10 tests: helpers + jsdom Day-1 smoke)
 $env:VITE_DEMO_MODE = "1"; npm run build
 npx playwright test                              # Playwright browser walkthrough
 ```
-
-### Benchmark Validation Summary (2022–2023 TRAIN; Protocol v1.4)
-- Under `benchmark-protocol-v1.4`, HELIOS improves `on_time_utility` over both Naive (`+37.43 [+3.0, +70.7]` in 2022; `+33.96 [+9.9, +57.4]` in 2023) and Rule-based (`m=3h`), capturing `51.1%` (2022) and `59.2%` (2023) of the Oracle–Naive gap on `hits + clean false alarms`.
-- Replanning after STEREO-A shock assimilation (`latency` / `idealized` modes) yields additional paired `on_time_utility` gains over static HELIOS on 2023.
-
----
-
-## 8. Operational Disclaimer & Known Limitations
-
-> [!IMPORTANT]
-> **RESEARCH PROTOTYPE NOTICE — NOT FOR FLIGHT OPERATIONS**
-> 1. **No 2024 Test Result**: No 2024 test-split result exists unless `docs/results/final_2024.txt` is committed.
-> 2. **Synthetic Job Queues**: Job schedules are synthetic arrival-straddling benchmarks (`core/benchmarks/jobs_generator.py`), not live spacecraft telemetry.
-> 3. **Model-Based Truth & Shared Duration**: Ground truth is a 24 h post-IPS degradation mask (`core/benchmarks/truth.py`) plus geometry occlusion/moratoria; planner and truth share this 24 h default duration.
-> 4. **In-Sample Calibration**: `priors-v1.1` (`config/dbm_priors_v1_1.json`) was fit/inflated on 2022–2023 TRAIN data.
-> 5. **No Critical-Command Safety Gain Claimed**: Paired `HELIOS - Naive` critical-command exposure is statistically indistinguishable from zero (`+0.029h` in 2022, `0.000h` in 2023).
-> 6. **DONKI Publication Lag**: In real-time `published` mode (`IPS.submission_time <= as_of`), most upstream STEREO-A observations are published days after Earth arrival.
-
----
-
-## 9. Citation & License
-
-Developed as a research and engineering prototype for uncertainty-aware space-weather operations and verified AI agent governance.
-
-```bibtex
-@misc{helios_space_weather_twin_2026,
-  title={HELIOS: Heliocentric Ensembles, Link-Risk & Intelligent Operations Scheduler},
-  author={HELIOS Contributors},
-  year={2026},
-  publisher={GitHub},
-  howpublished={\url{https://github.com/nishasss692/Helios}}
-}
-```
-
-Distributed as a **Research Prototype**. Operational spacecraft use without independent flight-dynamics qualification is prohibited.
 
