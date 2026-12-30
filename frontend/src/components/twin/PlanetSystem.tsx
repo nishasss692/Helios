@@ -42,43 +42,43 @@ export function EarthPlanetSystem({
 }) {
   const planetRef = useRef<THREE.Mesh>(null);
   const cloudsRef = useRef<THREE.Mesh>(null);
-  const cageRef = useRef<THREE.Mesh>(null);
-  const gyro1Ref = useRef<THREE.Mesh>(null);
-  const gyro2Ref = useRef<THREE.Mesh>(null);
+  const pulseRef = useRef<THREE.Mesh>(null);
 
   const earthTex = useMemo(() => createEarthTexture(), []);
   const cloudsTex = useMemo(() => createEarthCloudsTexture(512), []);
-  const fresnelUniforms = useMemo(() => ({ uColor: { value: new THREE.Color("#4cc9f0") } }), []);
+  const fresnelUniforms = useMemo(() => ({ uColor: { value: new THREE.Color("#00c8e6") } }), []);
 
   useFrame(({ clock }) => {
     if (reducedMotion) return;
     const t = clock.getElapsedTime();
-    if (planetRef.current) planetRef.current.rotation.y = t * 0.25;
-    if (cloudsRef.current) cloudsRef.current.rotation.y = t * 0.31;
-    if (cageRef.current) cageRef.current.rotation.y = -t * 0.14;
-    if (gyro1Ref.current) gyro1Ref.current.rotation.z = t * 0.22;
-    if (gyro2Ref.current) gyro2Ref.current.rotation.x = -t * 0.18;
+    if (planetRef.current) planetRef.current.rotation.y = t * 0.28;
+    if (cloudsRef.current) cloudsRef.current.rotation.y = t * 0.34;
+    if (pulseRef.current) {
+      const s = 1 + 0.045 * Math.sin(t * 1.8);
+      pulseRef.current.scale.setScalar(s);
+    }
   });
 
   if (trueScale) {
     return (
       <mesh position={position}>
         <sphereGeometry args={[0.12, 12, 12]} />
-        <meshBasicMaterial color="#4cc9f0" />
+        <meshBasicMaterial color="#00c8e6" />
       </mesh>
     );
   }
 
   return (
     <group>
-      <group position={position}>
+      {/* Earth axial tilt 23.4 deg */}
+      <group position={position} rotation={[0, 0, (23.4 * Math.PI) / 180]}>
         <mesh ref={planetRef}>
           <sphereGeometry args={[0.85, 36, 36]} />
-          <meshPhongMaterial
+          <meshStandardMaterial
             map={earthTex ?? undefined}
             color={earthTex ? "#ffffff" : "#0284c7"}
-            specular={new THREE.Color("#38bdf8")}
-            shininess={22}
+            roughness={0.62}
+            metalness={0.08}
           />
         </mesh>
         {/* Clouds layer */}
@@ -87,13 +87,13 @@ export function EarthPlanetSystem({
           <meshStandardMaterial
             map={cloudsTex ?? undefined}
             transparent
-            opacity={0.75}
+            opacity={0.72}
             depthWrite={false}
           />
         </mesh>
-        {/* Fresnel atmosphere */}
+        {/* Crisp thin atmosphere rim */}
         <mesh>
-          <sphereGeometry args={[0.94, 32, 32]} />
+          <sphereGeometry args={[0.92, 32, 32]} />
           <shaderMaterial
             uniforms={fresnelUniforms}
             vertexShader={FRESNEL_VERTEX}
@@ -102,18 +102,10 @@ export function EarthPlanetSystem({
             depthWrite={false}
           />
         </mesh>
-        {/* Thin hologram wireframe shell + 2 slow gyro rings */}
-        <mesh ref={cageRef}>
-          <sphereGeometry args={[1.18, 16, 12]} />
-          <meshBasicMaterial color="#4cc9f0" wireframe transparent opacity={0.25} />
-        </mesh>
-        <mesh ref={gyro1Ref} rotation={[Math.PI / 2.2, 0.15, 0]}>
-          <torusGeometry args={[1.3, 0.014, 8, 56]} />
-          <meshBasicMaterial color="#4cc9f0" transparent opacity={0.55} />
-        </mesh>
-        <mesh ref={gyro2Ref} rotation={[0.4, Math.PI / 3, 0]}>
-          <torusGeometry args={[1.25, 0.011, 8, 56]} />
-          <meshBasicMaterial color="#7dd3fc" transparent opacity={0.38} />
+        {/* Calm pulsing instrument telemetry ring */}
+        <mesh ref={pulseRef} rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[1.14, 1.17, 64]} />
+          <meshBasicMaterial color="#00c8e6" transparent opacity={0.45} side={THREE.DoubleSide} />
         </mesh>
       </group>
       {moonPos && (
@@ -136,9 +128,7 @@ export function MarsPlanetSystem({
   reducedMotion: boolean;
 }) {
   const planetRef = useRef<THREE.Mesh>(null);
-  const cageRef = useRef<THREE.Mesh>(null);
-  const gyro1Ref = useRef<THREE.Mesh>(null);
-  const gyro2Ref = useRef<THREE.Mesh>(null);
+  const pulseRef = useRef<THREE.Mesh>(null);
 
   const marsTex = useMemo(() => createMarsTexture(), []);
   const marsBump = useMemo(() => createMarsBumpTexture(512), []);
@@ -146,23 +136,25 @@ export function MarsPlanetSystem({
   useFrame(({ clock }) => {
     if (reducedMotion) return;
     const t = clock.getElapsedTime();
-    if (planetRef.current) planetRef.current.rotation.y = t * 0.22;
-    if (cageRef.current) cageRef.current.rotation.y = t * 0.14;
-    if (gyro1Ref.current) gyro1Ref.current.rotation.z = -t * 0.2;
-    if (gyro2Ref.current) gyro2Ref.current.rotation.y = t * 0.16;
+    if (planetRef.current) planetRef.current.rotation.y = t * 0.24;
+    if (pulseRef.current) {
+      const s = 1 + 0.045 * Math.sin(t * 1.8 + 1.2);
+      pulseRef.current.scale.setScalar(s);
+    }
   });
 
   if (trueScale) {
     return (
       <mesh position={position}>
         <sphereGeometry args={[0.11, 12, 12]} />
-        <meshBasicMaterial color="#fb923c" />
+        <meshBasicMaterial color="#f59e0b" />
       </mesh>
     );
   }
 
   return (
-    <group position={position}>
+    /* Mars axial tilt 25.2 deg */
+    <group position={position} rotation={[0, 0, (25.2 * Math.PI) / 180]}>
       <mesh ref={planetRef}>
         <sphereGeometry args={[0.72, 36, 36]} />
         <meshStandardMaterial
@@ -170,24 +162,12 @@ export function MarsPlanetSystem({
           bumpMap={marsBump ?? undefined}
           bumpScale={0.03}
           color={marsTex ? "#ffffff" : "#e11d48"}
-          roughness={0.82}
+          roughness={0.84}
         />
       </mesh>
-      <mesh>
-        <sphereGeometry args={[0.78, 24, 24]} />
-        <meshBasicMaterial color="#fb923c" transparent opacity={0.16} depthWrite={false} />
-      </mesh>
-      <mesh ref={cageRef}>
-        <sphereGeometry args={[1.05, 16, 12]} />
-        <meshBasicMaterial color="#fb923c" wireframe transparent opacity={0.28} />
-      </mesh>
-      <mesh ref={gyro1Ref} rotation={[Math.PI / 2.3, -0.15, 0]}>
-        <torusGeometry args={[1.16, 0.014, 8, 56]} />
-        <meshBasicMaterial color="#fb923c" transparent opacity={0.5} />
-      </mesh>
-      <mesh ref={gyro2Ref} rotation={[0.35, Math.PI / 4, 0]}>
-        <torusGeometry args={[1.12, 0.011, 8, 56]} />
-        <meshBasicMaterial color="#fdba74" transparent opacity={0.35} />
+      <mesh ref={pulseRef} rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.98, 1.01, 64]} />
+        <meshBasicMaterial color="#f59e0b" transparent opacity={0.45} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );

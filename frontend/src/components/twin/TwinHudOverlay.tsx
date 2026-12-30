@@ -50,17 +50,15 @@ function Sparkline({
 }
 
 const leaderCardStyle = (borderColor: string): React.CSSProperties => ({
-  background: "rgba(6, 12, 26, 0.84)",
-  backdropFilter: "blur(8px)",
+  background: "#0b121c",
   border: `1px solid ${borderColor}`,
-  borderRadius: 5,
-  padding: "4px 8px",
+  borderRadius: 4,
+  padding: "5px 8px",
   fontSize: 9.5,
   lineHeight: 1.35,
-  color: "#e2e8f0",
+  color: "#e6edf3",
   pointerEvents: "none",
   whiteSpace: "nowrap",
-  boxShadow: "0 4px 16px rgba(0, 0, 0, 0.55)",
 });
 
 export function Twin3DCallouts({
@@ -194,62 +192,62 @@ export function TwinTelemetryPanels({
   const usableShocks = cmes.flatMap((c) => c.linked_shocks ?? []);
 
   return (
-    <>
-      {/* Orbital Mechanics & Sparklines (bottom-right when Ops drawer is closed, or compact stack) */}
-      <div className="hud-orbital-card">
-        <div style={{ fontWeight: 700, fontSize: 10.5, color: "#4cc9f0", letterSpacing: "0.06em", marginBottom: 6 }}>
+    <div className="hud-right-stack">
+      {/* Orbital Mechanics & Sparklines */}
+      <div className="hud-panel">
+        <div style={{ fontWeight: 700, fontSize: 10.5, color: "#00c8e6", letterSpacing: "0.06em", marginBottom: 6 }}>
           ORBITAL MECHANICS & SPARKLINES
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, fontSize: 10.5, marginBottom: 6 }}>
           <div>
-            <span style={{ color: "#94a3b8" }}>E–M Dist: </span>
+            <span style={{ color: "#8b9bb0" }}>E–M Dist: </span>
             <strong className="mono">{curDistAu != null ? `${curDistAu.toFixed(3)} AU` : "n/a"}</strong>
           </div>
           <div>
-            <span style={{ color: "#94a3b8" }}>OWLT: </span>
+            <span style={{ color: "#8b9bb0" }}>OWLT: </span>
             <strong className="mono">{curLtMin != null ? `${curLtMin.toFixed(1)} min` : "n/a"}</strong>
           </div>
           <div>
-            <span style={{ color: "#94a3b8" }}>SEP: </span>
+            <span style={{ color: "#8b9bb0" }}>SEP: </span>
             <strong className="mono">{curSep != null ? `${curSep.toFixed(1)}°` : "n/a"}</strong>
           </div>
           <div>
-            <span style={{ color: "#94a3b8" }}>Conj: </span>
-            <strong style={{ color: inConjunction ? "#f59e0b" : "#86efac" }}>
+            <span style={{ color: "#8b9bb0" }}>Conj: </span>
+            <strong style={{ color: inConjunction ? "#f59e0b" : "#22c55e" }}>
               {inConjunction ? "▲ ACTIVE" : "● CLEAR"}
             </strong>
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: 9, color: "#94a3b8" }}>Light Time (min)</div>
-            <Sparkline values={lightTimesMin} color="#4cc9f0" />
+            <div style={{ fontSize: 9, color: "#8b9bb0" }}>Light Time (min)</div>
+            <Sparkline values={lightTimesMin} color="#00c8e6" />
           </div>
           <div>
-            <div style={{ fontSize: 9, color: "#94a3b8" }}>SEP° (Conj &lt;5° shaded)</div>
-            <Sparkline values={sepAngles} color="#fbbf24" conjunctionIndices={conjIndices} />
+            <div style={{ fontSize: 9, color: "#8b9bb0" }}>SEP° (Conj &lt;5° shaded)</div>
+            <Sparkline values={sepAngles} color="#f59e0b" conjunctionIndices={conjIndices} />
           </div>
         </div>
       </div>
 
       {/* Heliospheric Sensors & Illustrative Legend */}
-      <div className="hud-sensors-card">
-        <div style={{ fontWeight: 700, fontSize: 10.5, color: "#4cc9f0", letterSpacing: "0.06em", marginBottom: 4 }}>
+      <div className="hud-panel">
+        <div style={{ fontWeight: 700, fontSize: 10.5, color: "#00c8e6", letterSpacing: "0.06em", marginBottom: 4 }}>
           HELIOSPHERIC SENSORS ({obsMode.toUpperCase()})
         </div>
-        <div style={{ fontSize: 10.5, color: "#cbd5e1", marginBottom: 6 }}>
+        <div style={{ fontSize: 10.5, color: "#e6edf3", marginBottom: 6 }}>
           {usableShocks.length === 0
             ? `No upstream IPS usable at ${formatUtc(clock)}.`
             : usableShocks.map((s) => (
-                <div key={s.activity_id} className="mono" style={{ color: "#6ee7b7" }}>
+                <div key={s.activity_id} className="mono" style={{ color: "#22c55e" }}>
                   ● {s.location}: {s.activity_id}
                 </div>
               ))}
         </div>
-        <div style={{ borderTop: "1px solid rgba(148,163,184,0.18)", paddingTop: 4, fontSize: 9.5, color: "#94a3b8" }}>
+        <div style={{ borderTop: "1px solid #1e2d3d", paddingTop: 4, fontSize: 9.5, color: "#8b9bb0" }}>
           <strong>ILLUSTRATIVE:</strong> Sun wireframe shell, solar-wind chevrons, inner decorative ellipses.
         </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -21,7 +21,6 @@ import type {
   RiskSeries,
 } from "../types";
 import type { CameraPreset } from "./twin/TwinCanvasScene";
-import { TwinTelemetryPanels } from "./twin/TwinHudOverlay";
 
 const LazyTwinCanvasScene = lazy(() => import("./twin/TwinCanvasScene"));
 
@@ -112,15 +111,8 @@ function TwinSvgFallback({
     <svg
       viewBox="0 0 800 520"
       aria-label="2D heliocentric fallback twin view"
-      style={{ width: "100%", height: "100%", background: "#03060f" }}
+      style={{ width: "100%", height: "100%", background: "#05080d" }}
     >
-      <defs>
-        <radialGradient id="sunGlow2" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fef08a" stopOpacity="1" />
-          <stop offset="45%" stopColor="#f59e0b" stopOpacity="0.85" />
-          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-        </radialGradient>
-      </defs>
       {[0.5, 1.0, 1.52].map((au) => {
         const r = scaleRadiusAu(au, scaleMode) * 24;
         return (
@@ -348,15 +340,6 @@ export function TwinView({
           points={activePoints}
         />
       )}
-
-      <TwinTelemetryPanels
-        geometryMars={geometryMars}
-        bodiesState={bodiesState}
-        cmes={cmes}
-        obsMode={obsMode}
-        clock={clock}
-        gIdx={gIdx}
-      />
     </section>
   );
 }

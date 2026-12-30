@@ -40,6 +40,10 @@ function CameraController({
   reducedMotion: boolean;
 }) {
   const { camera } = useThree();
+  const initializedRef = useRef(false);
+  const transitioningRef = useRef(false);
+  const targetVec = useMemo(() => new THREE.Vector3(), []);
+
   const basePos = useMemo<[number, number, number]>(() => {
     if (preset === "top") return [0, 21, 0.01];
     if (preset === "link") {
@@ -49,8 +53,6 @@ function CameraController({
         (earthPos[2] + marsPos[2]) * 0.5 + 11.5,
       ];
     }
-    // Position camera perpendicular to the Sun-Earth axis so Earth sits lower-left
-    // and Mars sits on the right, keeping both clear of bottom HUD cards and SOL callout.
     const alpha = Math.atan2(earthPos[2], earthPos[0]);
     const theta = alpha - 1.15;
     const radius = 16.4;
@@ -58,14 +60,28 @@ function CameraController({
   }, [preset, earthPos, marsPos]);
 
   useEffect(() => {
-    camera.position.set(...basePos);
-    camera.lookAt(0, 0, 0);
-  }, [camera, basePos]);
+    targetVec.set(...basePos);
+    if (!initializedRef.current || reducedMotion) {
+      camera.position.copy(targetVec);
+      camera.lookAt(0, 0, 0);
+      initializedRef.current = true;
+      transitioningRef.current = false;
+    } else {
+      transitioningRef.current = true;
+    }
+  }, [camera, basePos, targetVec, reducedMotion]);
 
-  useFrame(({ clock }) => {
-    if (reducedMotion || preset !== "cinematic") return;
-    const t = clock.getElapsedTime();
-    camera.position.x = basePos[0] + Math.sin(t * 0.08) * 0.65;
+  useFrame(() => {
+    if (!transitioningRef.current) return;
+    camera.position.lerp(targetVec, 0.16);
+    if (camera.position.length() < 10) {
+      camera.position.setLength(12);
+    }
+    camera.lookAt(0, 0, 0);
+    if (camera.position.distanceTo(targetVec) < 0.08) {
+      camera.position.copy(targetVec);
+      transitioningRef.current = false;
+    }
   });
 
   return null;
@@ -259,11 +275,9 @@ export default function TwinCanvasScene({
         onIncline={() => onQualityChange(selectQualityTier(60, reducedMotion))}
         onDecline={({ fps }) => onQualityChange(selectQualityTier(fps, reducedMotion))}
       />
-      <color attach="background" args={["#03060f"]} />
-      <fog attach="fog" args={["#03060f", 28, 68]} />
-      <ambientLight intensity={0.55} />
-      <pointLight position={[0, 0.5, 0]} intensity={130} color="#fff7ed" />
-      <directionalLight position={[6, 12, 8]} intensity={0.7} color="#bae6fd" />
+      <color attach="background" args={["#05080d"]} />
+      <ambientLight intensity={0.22} />
+      <pointLight position={[0, 0, 0]} intensity={145} color="#fff7ed" />
 
       <CameraController
         preset={cameraPreset}

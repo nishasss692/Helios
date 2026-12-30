@@ -15,10 +15,10 @@ export function SolarSystemBackdrop({
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const palette = [
-      new THREE.Color("#e0f2fe"),
-      new THREE.Color("#fef3c7"),
-      new THREE.Color("#c4b5fd"),
-      new THREE.Color("#93c5fd"),
+      new THREE.Color("#e6edf3"),
+      new THREE.Color("#cbd5e1"),
+      new THREE.Color("#94a3b8"),
+      new THREE.Color("#fde68a"),
     ];
     let seed = 1337;
     const next = () => {
@@ -26,13 +26,9 @@ export function SolarSystemBackdrop({
       return seed / 0xffffffff;
     };
     for (let i = 0; i < count; i += 1) {
-      // Concentrate ~35% of stars along a subtle galactic plane band
-      const inBand = i % 3 === 0;
-      const r = 36 + next() * 44;
+      const r = 40 + next() * 48;
       const theta = next() * Math.PI * 2;
-      const phi = inBand
-        ? Math.PI / 2 + (next() - 0.5) * 0.38
-        : Math.acos(2 * next() - 1);
+      const phi = Math.acos(2 * next() - 1);
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -46,24 +42,17 @@ export function SolarSystemBackdrop({
 
   useFrame((_, delta) => {
     if (!reducedMotion && starRef.current) {
-      starRef.current.rotation.y += delta * 0.004;
+      starRef.current.rotation.y += delta * 0.0025;
     }
   });
 
   return (
-    <group>
-      <points ref={starRef}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
-          <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
-        </bufferGeometry>
-        <pointsMaterial size={0.16} vertexColors transparent opacity={0.85} sizeAttenuation />
-      </points>
-      {/* Subtle ecliptic galactic dust halo */}
-      <mesh rotation={[Math.PI / 2.2, 0.15, 0]}>
-        <torusGeometry args={[34, 6.5, 12, 64]} />
-        <meshBasicMaterial color="#1e1b4b" transparent opacity={0.08} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
-    </group>
+    <points ref={starRef}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial size={0.14} vertexColors transparent opacity={0.78} sizeAttenuation />
+    </points>
   );
 }

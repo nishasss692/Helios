@@ -4,6 +4,7 @@ import { PlanApprovalView } from "./components/PlanApprovalView";
 import { ResultsView } from "./components/ResultsView";
 import { TimelineView } from "./components/TimelineView";
 import { TwinView } from "./components/TwinView";
+import { TwinTelemetryPanels } from "./components/twin/TwinHudOverlay";
 import { isDemoMode, loadDemoDataSet, seekReplayClock, type DemoDataSet } from "./lib/api";
 import {
   findNearestIndex,
@@ -162,25 +163,25 @@ export default function App({ initialData }: AppProps) {
         />
       )}
 
-      {/* Minimal Top Glass HUD Bar */}
+      {/* Clean 2-Row Flat Aerospace Top Navbar */}
       <header role="banner" className="hud-topbar">
-        <div className="hud-brand">
-          <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15, marginRight: 6 }}>
-            <span className="hud-logo">SOLAR SYSTEM DIGITAL TWIN</span>
-            <span style={{ fontSize: 9.5, letterSpacing: "0.08em", color: "#94a3b8" }}>
-              REPLAY SIMULATION: SUN · EARTH · MARS
-            </span>
+        <div className="hud-topbar-row1">
+          <div className="hud-brand">
+            <div className="hud-logo-group">
+              <span className="hud-logo">SOLAR SYSTEM DIGITAL TWIN</span>
+              <span className="hud-subtitle">REPLAY SIMULATION: SUN · EARTH · MARS</span>
+            </div>
+            <span className="hud-badge hud-badge-amber">Synthetic jobs</span>
+            <span className="hud-badge hud-badge-cyan">{obsMode}</span>
+            {isDemoMode() && <span className="hud-badge hud-badge-cyan">DEMO</span>}
           </div>
-          <span className="hud-badge hud-badge-amber">Synthetic jobs</span>
-          <span className="hud-badge hud-badge-cyan">{obsMode}</span>
-          <span style={{ color: "#94a3b8", fontSize: 11 }}>
-            Synthetic jobs. Heuristic risk weights. Mode: <code>{obsMode}</code>. Replay clock:{" "}
-            <code style={{ color: "#e2e8f0" }}>{formatUtc(clock)}</code>.
-          </span>
-          {isDemoMode() && <span className="hud-badge hud-badge-cyan">DEMO</span>}
+          <div style={{ color: "#8b9bb0", fontSize: 11 }}>
+            Synthetic jobs. Heuristic risk weights. Mode: <code style={{ color: "#e6edf3" }}>{obsMode}</code> · Clock:{" "}
+            <code style={{ color: "#00c8e6" }}>{formatUtc(clock)}</code>
+          </div>
         </div>
 
-        <div className="hud-controls-row">
+        <div className="hud-topbar-row2">
           <nav role="tablist" aria-label="HELIOS views" className="hud-seg">
             {DRAWER_TABS.map((t, idx) => {
               const selected = drawerOpen && drawerTab === t.id;
@@ -216,56 +217,62 @@ export default function App({ initialData }: AppProps) {
             })}
           </nav>
 
-          <div className="hud-seg" role="group" aria-label="Ensemble prior or posterior">
-            <button
-              type="button"
-              className={`hud-seg-btn ${ensMode === "prior" ? "active" : ""}`}
-              onClick={() => setEnsMode("prior")}
-            >
-              PRIOR
-            </button>
-            <button
-              type="button"
-              className={`hud-seg-btn ${ensMode === "posterior" && hasPosterior ? "active" : ""}`}
-              disabled={!hasPosterior}
-              onClick={() => setEnsMode("posterior")}
-            >
-              POSTERIOR
-            </button>
-          </div>
+          <div className="hud-controls-row">
+            <div className="hud-seg" role="group" aria-label="Ensemble prior or posterior">
+              <button
+                type="button"
+                className={`hud-seg-btn ${ensMode === "prior" ? "active" : ""}`}
+                onClick={() => setEnsMode("prior")}
+              >
+                PRIOR
+              </button>
+              <button
+                type="button"
+                className={`hud-seg-btn ${ensMode === "posterior" && hasPosterior ? "active" : ""}`}
+                disabled={!hasPosterior}
+                onClick={() => setEnsMode("posterior")}
+              >
+                POSTERIOR
+              </button>
+            </div>
 
-          <div className="hud-seg" role="group" aria-label="Distance scale">
-            <button
-              type="button"
-              className={`hud-seg-btn ${scaleMode === "compressed" ? "active" : ""}`}
-              onClick={() => setScaleMode("compressed")}
-            >
-              COMPRESSED
-            </button>
-            <button
-              type="button"
-              className={`hud-seg-btn ${scaleMode === "linear" ? "active" : ""}`}
-              onClick={() => setScaleMode("linear")}
-            >
-              LINEAR
-            </button>
-          </div>
+            <span className="hud-divider-v" aria-hidden="true" />
 
-          <div className="hud-seg" role="group" aria-label="Renderer mode">
-            <button
-              type="button"
-              className={`hud-seg-btn ${!force2D ? "active" : ""}`}
-              onClick={() => setForce2D(false)}
-            >
-              3D
-            </button>
-            <button
-              type="button"
-              className={`hud-seg-btn ${force2D ? "active" : ""}`}
-              onClick={() => setForce2D(true)}
-            >
-              2D
-            </button>
+            <div className="hud-seg" role="group" aria-label="Distance scale">
+              <button
+                type="button"
+                className={`hud-seg-btn ${scaleMode === "compressed" ? "active" : ""}`}
+                onClick={() => setScaleMode("compressed")}
+              >
+                COMPRESSED
+              </button>
+              <button
+                type="button"
+                className={`hud-seg-btn ${scaleMode === "linear" ? "active" : ""}`}
+                onClick={() => setScaleMode("linear")}
+              >
+                LINEAR
+              </button>
+            </div>
+
+            <span className="hud-divider-v" aria-hidden="true" />
+
+            <div className="hud-seg" role="group" aria-label="Renderer mode">
+              <button
+                type="button"
+                className={`hud-seg-btn ${!force2D ? "active" : ""}`}
+                onClick={() => setForce2D(false)}
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                className={`hud-seg-btn ${force2D ? "active" : ""}`}
+                onClick={() => setForce2D(true)}
+              >
+                2D
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -296,124 +303,136 @@ export default function App({ initialData }: AppProps) {
         </div>
       )}
 
-      {/* Bottom-Left Floating Link Risk Card */}
+      {/* Bottom 3-Column Aerospace Telemetry Dock */}
       {data && activeBundle && (
-        <div className="hud-risk-card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <strong style={{ fontSize: 12.5 }}>Earth–Mars Link Risk</strong>
-            <span className="mono" style={{ color: marsRiskVis.color, fontWeight: 700 }}>
-              {marsRiskVis.icon} r = {marsRisk.toFixed(2)}
-            </span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
-            <div>
-              <div style={{ fontSize: 10, color: "#94a3b8" }}>SEP ANGLE</div>
-              <div className="mono" style={{ color: "#7dd3fc", fontWeight: 600 }}>
-                {sepAngle != null ? `${sepAngle.toFixed(1)}°` : "n/a"}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: 10, color: "#94a3b8" }}>LIGHT TIME</div>
-              <div className="mono" style={{ fontWeight: 600 }}>
-                {lightTimeMin != null ? `${lightTimeMin.toFixed(1)} min` : "n/a"}
-              </div>
-            </div>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#94a3b8", marginBottom: 3 }}>
-            <span>EARTH-DEMO</span>
-            <span style={{ color: "#fbbf24" }}>{earthPeakRisk.toFixed(2)} PEAK</span>
-          </div>
-          <div style={{ display: "flex", height: 6, borderRadius: 3, overflow: "hidden", marginBottom: 8 }}>
-            {activeBundle.risk["earth-demo"].risk.r_total.filter((_, i) => i % 4 === 0).map((r, i) => (
-              <div key={i} style={{ flex: 1, background: riskColorAndLabel(r).color, opacity: 0.85 }} />
-            ))}
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#94a3b8" }}>
-            <span>Occultation: <strong style={{ color: occluded ? "#ef4444" : "#cbd5e1" }}>{occluded ? "Occluded" : "Clear"}</strong></span>
-            <code style={{ color: "#7dd3fc" }}>{activeBundle.ensemble.ensemble_id.slice(0, 10)}</code>
-          </div>
-        </div>
-      )}
-
-      {/* Bottom-Center Floating Replay Clock & Scrubber */}
-      {data && activeBundle && (
-        <div className="hud-scrubber-bar">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button
-                type="button"
-                className="hud-btn"
-                onClick={() => setPlaying(!playing)}
-                aria-label={playing ? "Pause replay" : "Play replay"}
-                style={{ padding: "3px 8px" }}
-              >
-                {playing ? "⏸" : "▶"}
-              </button>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", color: "#cbd5e1" }}>
-                REPLAY CLOCK
+        <div className="hud-bottom-dock">
+          {/* Column 1: Earth-Mars Link Risk */}
+          <div className="hud-panel">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <strong style={{ fontSize: 12.5 }}>Earth–Mars Link Risk</strong>
+              <span className="mono" style={{ color: marsRiskVis.color, fontWeight: 700 }}>
+                {marsRiskVis.icon} r = {marsRisk.toFixed(2)}
               </span>
-              {seeking && <span style={{ fontSize: 11, color: "#38bdf8" }}>Seeking...</span>}
             </div>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: "#cbd5e1", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={revealTruth}
-                onChange={(e) => setRevealTruth(e.target.checked)}
-              />
-              Reveal truth (hindsight)
-            </label>
-          </div>
-
-          <input
-            type="range"
-            aria-label="Replay clock scrubber"
-            min={0}
-            max={Math.max(0, hours.length - 1)}
-            value={currentHourIdx}
-            onChange={(e) => {
-              setPlaying(false);
-              const idx = Number(e.target.value);
-              if (scrubDebounceRef.current) clearTimeout(scrubDebounceRef.current);
-              scrubDebounceRef.current = setTimeout(() => {
-                if (hours[idx]) handleSeekClock(hours[idx]);
-              }, 100);
-            }}
-            style={{ width: "100%", marginBottom: 6 }}
-          />
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", justifyContent: "space-between" }}>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {data.manifest.clocks.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="hud-btn"
-                  onClick={() => {
-                    setPlaying(false);
-                    handleSeekClock(c.clock);
-                  }}
-                  style={{
-                    fontSize: 11,
-                    padding: "3px 8px",
-                    borderColor: Date.parse(clock) === Date.parse(c.clock) ? "#38bdf8" : undefined,
-                  }}
-                >
-                  {c.label}
-                </button>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+              <div>
+                <div style={{ fontSize: 10, color: "#8b9bb0" }}>SEP ANGLE</div>
+                <div className="mono" style={{ color: "#00c8e6", fontWeight: 600 }}>
+                  {sepAngle != null ? `${sepAngle.toFixed(1)}°` : "n/a"}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10, color: "#8b9bb0" }}>LIGHT TIME</div>
+                <div className="mono" style={{ fontWeight: 600 }}>
+                  {lightTimeMin != null ? `${lightTimeMin.toFixed(1)} min` : "n/a"}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#8b9bb0", marginBottom: 3 }}>
+              <span>EARTH-DEMO</span>
+              <span style={{ color: "#f59e0b" }}>{earthPeakRisk.toFixed(2)} PEAK</span>
+            </div>
+            <div style={{ display: "flex", height: 6, borderRadius: 2, overflow: "hidden", marginBottom: 8 }}>
+              {activeBundle.risk["earth-demo"].risk.r_total.filter((_, i) => i % 4 === 0).map((r, i) => (
+                <div key={i} style={{ flex: 1, background: riskColorAndLabel(r).color }} />
               ))}
             </div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>
-              {visibleShocks.length === 0
-                ? hiddenShockCount > 0
-                  ? `${hiddenShockCount} shock hidden`
-                  : ""
-                : visibleShocks.map((s) => (
-                    <span key={s.id} style={{ color: isHindsightEvent(s.event_time, clock) ? "#fbbf24" : "#86efac" }}>
-                      {s.id} {isHindsightEvent(s.event_time, clock) ? "[HINDSIGHT — AFTER CLOCK]" : ""}
-                    </span>
-                  ))}
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#8b9bb0" }}>
+              <span>Occultation: <strong style={{ color: occluded ? "#ef4444" : "#e6edf3" }}>{occluded ? "Occluded" : "Clear"}</strong></span>
+              <code style={{ color: "#00c8e6" }}>{activeBundle.ensemble.ensemble_id.slice(0, 10)}</code>
             </div>
           </div>
+
+          {/* Column 2: Replay Clock & Scrubber */}
+          <div className="hud-panel">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  className="hud-btn"
+                  onClick={() => setPlaying(!playing)}
+                  aria-label={playing ? "Pause replay" : "Play replay"}
+                  style={{ padding: "3px 8px" }}
+                >
+                  {playing ? "⏸" : "▶"}
+                </button>
+                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", color: "#e6edf3" }}>
+                  REPLAY CLOCK
+                </span>
+                {seeking && <span style={{ fontSize: 11, color: "#00c8e6" }}>Seeking...</span>}
+              </div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: "#8b9bb0", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={revealTruth}
+                  onChange={(e) => setRevealTruth(e.target.checked)}
+                />
+                Reveal truth (hindsight)
+              </label>
+            </div>
+
+            <input
+              type="range"
+              aria-label="Replay clock scrubber"
+              min={0}
+              max={Math.max(0, hours.length - 1)}
+              value={currentHourIdx}
+              onChange={(e) => {
+                setPlaying(false);
+                const idx = Number(e.target.value);
+                if (scrubDebounceRef.current) clearTimeout(scrubDebounceRef.current);
+                scrubDebounceRef.current = setTimeout(() => {
+                  if (hours[idx]) handleSeekClock(hours[idx]);
+                }, 100);
+              }}
+              style={{ width: "100%", marginBottom: 6 }}
+            />
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {data.manifest.clocks.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="hud-btn"
+                    onClick={() => {
+                      setPlaying(false);
+                      handleSeekClock(c.clock);
+                    }}
+                    style={{
+                      fontSize: 11,
+                      padding: "3px 8px",
+                      borderColor: Date.parse(clock) === Date.parse(c.clock) ? "#00c8e6" : undefined,
+                      color: Date.parse(clock) === Date.parse(c.clock) ? "#00c8e6" : undefined,
+                    }}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: 11, color: "#8b9bb0" }}>
+                {visibleShocks.length === 0
+                  ? hiddenShockCount > 0
+                    ? `${hiddenShockCount} shock hidden`
+                    : ""
+                  : visibleShocks.map((s) => (
+                      <span key={s.id} style={{ color: isHindsightEvent(s.event_time, clock) ? "#f59e0b" : "#22c55e" }}>
+                        {s.id} {isHindsightEvent(s.event_time, clock) ? "[HINDSIGHT — AFTER CLOCK]" : ""}
+                      </span>
+                    ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Column 3: Orbital Mechanics & Heliospheric Sensors */}
+          <TwinTelemetryPanels
+            geometryMars={data.geometryMars}
+            bodiesState={activeBundle.bodies_state}
+            cmes={activeBundle.cmes?.cmes ?? []}
+            obsMode={obsMode}
+            clock={clock}
+            gIdx={Math.max(0, findNearestIndex(data.geometryMars.timestamps, clock))}
+          />
         </div>
       )}
 
