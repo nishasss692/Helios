@@ -16,9 +16,8 @@
 
 ## Table of Contents
 1. [Platform Overview & Core Invariants](#1-platform-overview--core-invariants)
-2. [Operator Interface & 60-Second Demo](#2-operator-interface--60-second-demo)
+2. [Operator Interface](#2-operator-interface)
    - [Five-View Mission Control Architecture](#five-view-mission-control-architecture)
-   - [60-Second Demo Walkthrough](#60-second-demo-walkthrough)
 3. [Physics, Risk & Verified Agent Architecture](#3-physics-risk--verified-agent-architecture)
    - [End-to-End Pipeline & State Machine](#end-to-end-pipeline--state-machine)
    - [Governance, Provenance & Safety Rules](#governance-provenance--safety-rules)
@@ -47,23 +46,16 @@ Deep-space missions between Earth and Mars face two coupled communication hazard
 
 ---
 
-## 2. Operator Interface & 60-Second Demo
+## 2. Operator Interface
 
 ### Five-View Mission Control Architecture
-Built with an obsidian dot-grid mission-control layout, left sidebar navigation, always-visible safety/clock banner, and full keyboard accessibility:
+Built with a flat aerospace telemetry UI (`#05080D` deep-space void, `#0B121C` solid panels, `1px solid #1E2D3D` hairline borders), 2-row top navbar + viewport strip, 3-column bottom dock, and full keyboard accessibility:
 
-1. **Twin (`TwinView`)**: Interactive 3D WebGL (`@react-three/fiber` + Three.js) and automatic 2D SVG fallback showing the Sun with corona halo, Earth & Moon, Mars, ecliptic ephemeris trails, `p05`/`p50`/`p95` CME uncertainty cones + spherical shock cap, ~500 instanced ensemble points, risk-coloured Earth–Mars link (dashed when occluded), `compressed`/`linear` distance scaling, and `Prior` vs `Posterior` toggle.
+1. **Twin (`TwinView`)**: Interactive 3D WebGL (`@react-three/fiber` + Three.js) and automatic 2D SVG fallback showing the Sun with procedural granulation, Earth & Moon, Mars, ecliptic ephemeris trails, `p05`/`p50`/`p95` CME uncertainty wedge + fine pinpoint particle stream, risk-coloured Earth–Mars link (dashed when occluded), `compressed`/`linear` distance scaling, `True scale` toggle, `Cinematic` / `Top-down` / `Earth-Mars link` cameras, and `Prior` vs `Posterior` toggle.
 2. **Timeline (`TimelineView`)**: Debounced replay clock scrubber (`POST /replay/{id}/seek`), hourly risk heatmaps (`earth-demo`, `mars-demo`) with conjunction shading, scheduled job bars, ensemble arrival quantiles, and an `as_of`-guarded **Reveal truth (hindsight)** toggle that flags future shocks as `[HINDSIGHT — AFTER CLOCK]`.
 3. **Agent Console (`AgentConsoleView`)**: Triggers/polls agent runs (`POST /runs`, `GET /runs/{id}/events`), displays the 16-event execution trace, Red Team scenario matrix (`AVOIDABLE` vs `UNAVOIDABLE` + resilience check), Verifier status, and the **Operator Brief** where every highlighted value opens a **Tool Call Provenance Drawer** (`GET /tool_calls/{id}`).
 4. **Plan & Approval (`PlanApprovalView`)**: Displays scheduled job windows, structured diff against the prior plan, unavoidable `accepted_risks` with required acknowledgement checkboxes, an in-memory-only approver token input (never stored in `localStorage` or the URL), and Approve/Reject controls.
 5. **Results (`ResultsView`)**: Serves `GET /results` read-only (`docs/results/`), reporting 2022–2023 validation metrics and explicit limitations.
-
-### 60-Second Demo Walkthrough
-
-1. **0–15 s (`Twin`)**: Open the app in demo mode (`VITE_DEMO_MODE=1`) at `2023-11-23T19:00:00Z`. Note the always-visible banner (`Synthetic jobs. Heuristic risk weights. Mode: latency`), Sun–Earth–Mars geometry, CME `p05`/`p50`/`p95` cones, ~500 instanced points, and Earth–Mars link. Toggle `Distance scale: compressed` ↔ `linear` and `Renderer: 3D WebGL` ↔ `2D SVG`.
-2. **15–30 s (`Timeline`)**: Switch to **Timeline** and click `2023-11-25T06:30Z (STEREO-A Latency)` (or drag the scrubber). Verify the real Earth shock (`2023-11-25T07:59Z`) stays hidden before the clock; check **Reveal truth (hindsight)** to see it flagged as `[HINDSIGHT — AFTER CLOCK]`.
-3. **30–45 s (`Agent Console`)**: Switch to **Agent Console** to inspect the 16-event trace (`Trigger -> Watcher -> Forecaster -> Planner <-> RedTeam/Verifier -> Briefer -> Escalation`), the Red Team `AVOIDABLE` classification on `disturbance_36h`, and click any highlighted value in the **Operator Brief** to open the **Tool Call Drawer**.
-4. **45–60 s (`Plan & Approval` & `Results`)**: Switch to **Plan & Approval** to review the plan diff (`plan_1fa5ef8a13f0405b vs plan_a0656fc415ea07fb`) and the `"Agents cannot approve plans"` governance note, then finish on **Results** for the 2022–2023 validation summary.
 
 ---
 
