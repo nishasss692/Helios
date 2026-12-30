@@ -73,27 +73,27 @@ export function EarthPlanetSystem({
       {/* Earth axial tilt 23.4 deg */}
       <group position={position} rotation={[0, 0, (23.4 * Math.PI) / 180]}>
         <mesh ref={planetRef}>
-          <sphereGeometry args={[0.85, 36, 36]} />
+          <sphereGeometry args={[1.32, 36, 36]} />
           <meshStandardMaterial
             map={earthTex ?? undefined}
             color={earthTex ? "#ffffff" : "#0284c7"}
-            roughness={0.62}
+            roughness={0.58}
             metalness={0.08}
           />
         </mesh>
         {/* Clouds layer */}
         <mesh ref={cloudsRef}>
-          <sphereGeometry args={[0.875, 32, 32]} />
+          <sphereGeometry args={[1.35, 32, 32]} />
           <meshStandardMaterial
             map={cloudsTex ?? undefined}
             transparent
-            opacity={0.72}
+            opacity={0.75}
             depthWrite={false}
           />
         </mesh>
         {/* Crisp thin atmosphere rim */}
         <mesh>
-          <sphereGeometry args={[0.92, 32, 32]} />
+          <sphereGeometry args={[1.41, 32, 32]} />
           <shaderMaterial
             uniforms={fresnelUniforms}
             vertexShader={FRESNEL_VERTEX}
@@ -102,10 +102,19 @@ export function EarthPlanetSystem({
             depthWrite={false}
           />
         </mesh>
+        {/* Delicate 3D spherical wireframe magnetosphere cage + thin gyro rings */}
+        <mesh>
+          <sphereGeometry args={[1.68, 16, 12]} />
+          <meshBasicMaterial color="#00c8e6" wireframe transparent opacity={0.18} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2.2, 0.15, 0]}>
+          <torusGeometry args={[1.82, 0.012, 8, 64]} />
+          <meshBasicMaterial color="#00c8e6" transparent opacity={0.42} />
+        </mesh>
         {/* Calm pulsing instrument telemetry ring */}
         <mesh ref={pulseRef} rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[1.14, 1.17, 64]} />
-          <meshBasicMaterial color="#00c8e6" transparent opacity={0.45} side={THREE.DoubleSide} />
+          <ringGeometry args={[1.72, 1.75, 64]} />
+          <meshBasicMaterial color="#00c8e6" transparent opacity={0.38} side={THREE.DoubleSide} />
         </mesh>
       </group>
       {moonPos && (
@@ -156,18 +165,23 @@ export function MarsPlanetSystem({
     /* Mars axial tilt 25.2 deg */
     <group position={position} rotation={[0, 0, (25.2 * Math.PI) / 180]}>
       <mesh ref={planetRef}>
-        <sphereGeometry args={[0.72, 36, 36]} />
+        <sphereGeometry args={[1.08, 36, 36]} />
         <meshStandardMaterial
           map={marsTex ?? undefined}
           bumpMap={marsBump ?? undefined}
-          bumpScale={0.03}
+          bumpScale={0.04}
           color={marsTex ? "#ffffff" : "#e11d48"}
-          roughness={0.84}
+          roughness={0.82}
         />
       </mesh>
+      {/* Thin amber wireframe telemetry shell */}
+      <mesh>
+        <sphereGeometry args={[1.4, 16, 12]} />
+        <meshBasicMaterial color="#f59e0b" wireframe transparent opacity={0.2} />
+      </mesh>
       <mesh ref={pulseRef} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.98, 1.01, 64]} />
-        <meshBasicMaterial color="#f59e0b" transparent opacity={0.45} side={THREE.DoubleSide} />
+        <ringGeometry args={[1.48, 1.51, 64]} />
+        <meshBasicMaterial color="#f59e0b" transparent opacity={0.42} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );

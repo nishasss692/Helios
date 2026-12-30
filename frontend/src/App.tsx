@@ -174,10 +174,10 @@ export default function App({ initialData }: AppProps) {
             <span className="hud-badge hud-badge-amber">Synthetic jobs</span>
             <span className="hud-badge hud-badge-cyan">{obsMode}</span>
             {isDemoMode() && <span className="hud-badge hud-badge-cyan">DEMO</span>}
-          </div>
-          <div style={{ color: "#8b9bb0", fontSize: 11 }}>
-            Synthetic jobs. Heuristic risk weights. Mode: <code style={{ color: "#e6edf3" }}>{obsMode}</code> · Clock:{" "}
-            <code style={{ color: "#00c8e6" }}>{formatUtc(clock)}</code>
+            <span style={{ color: "#8b9bb0", fontSize: 11, marginLeft: 4 }}>
+              Synthetic jobs. Heuristic risk weights. Mode: <code style={{ color: "#e6edf3" }}>{obsMode}</code>. Replay clock:{" "}
+              <code style={{ color: "#00c8e6" }}>{formatUtc(clock)}</code>.
+            </span>
           </div>
         </div>
 

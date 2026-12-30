@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 export function SolarSystemBackdrop({
   reducedMotion,
-  count = 1400,
+  count = 1600,
 }: {
   reducedMotion: boolean;
   count?: number;
@@ -26,9 +26,12 @@ export function SolarSystemBackdrop({
       return seed / 0xffffffff;
     };
     for (let i = 0; i < count; i += 1) {
-      const r = 40 + next() * 48;
+      const inBand = i % 3 === 0;
+      const r = 38 + next() * 52;
       const theta = next() * Math.PI * 2;
-      const phi = Math.acos(2 * next() - 1);
+      const phi = inBand
+        ? Math.PI / 2 + (next() - 0.5) * 0.34
+        : Math.acos(2 * next() - 1);
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -47,12 +50,19 @@ export function SolarSystemBackdrop({
   });
 
   return (
-    <points ref={starRef}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
-        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
-      </bufferGeometry>
-      <pointsMaterial size={0.14} vertexColors transparent opacity={0.78} sizeAttenuation />
-    </points>
+    <group>
+      <points ref={starRef}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+          <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
+        </bufferGeometry>
+        <pointsMaterial size={0.11} vertexColors transparent opacity={0.85} sizeAttenuation />
+      </points>
+      {/* Subtle dark navy-slate Milky Way band */}
+      <mesh rotation={[Math.PI / 2.25, 0.18, 0]}>
+        <torusGeometry args={[38, 7.5, 10, 64]} />
+        <meshBasicMaterial color="#0c1629" transparent opacity={0.14} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
   );
 }

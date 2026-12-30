@@ -50,26 +50,29 @@ const SUN_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    vec3 p = normalize(vObjPos) * 4.5 + vec3(uTime * 0.08, uTime * 0.05, 0.0);
+    vec3 p = normalize(vObjPos) * 5.2 + vec3(uTime * 0.07, uTime * 0.04, 0.0);
     float g = fbm(p);
+    float g2 = fbm(p * 2.1 - vec3(0.0, uTime * 0.05, 0.0));
+    float cell = mix(g, g2, 0.45);
     float mu = clamp(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
-    float limb = pow(mu, 0.45);
-    vec3 hot = vec3(1.0, 0.94, 0.58);
-    vec3 mid = vec3(1.0, 0.55, 0.06);
-    vec3 edge = vec3(0.75, 0.16, 0.02);
-    vec3 col = mix(edge, mix(mid, hot, smoothstep(0.32, 0.78, g)), limb);
-    gl_FragColor = vec4(col * 1.25, 1.0);
+    float limb = pow(mu, 0.55);
+    vec3 hot = vec3(1.0, 0.68, 0.0);     // #FFAE00 golden convection peaks
+    vec3 mid = vec3(0.85, 0.33, 0.04);   // #D9530A deep orange-amber
+    vec3 edge = vec3(0.45, 0.11, 0.01);  // dark limb
+    vec3 col = mix(edge, mix(mid, hot, smoothstep(0.30, 0.76, cell)), limb);
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
 export function SunShaderMesh({
-  radius = 1.25,
+  radius = 1.85,
   reducedMotion,
 }: {
   radius?: number;
   reducedMotion: boolean;
 }) {
   const uniforms = useMemo(() => ({ uTime: { value: 0 } }), []);
+  const sunMeshRef = useRef<THREE.Mesh>(null);
   const coronaRef = useRef<THREE.Mesh>(null);
   const shellRef = useRef<THREE.Mesh>(null);
   const chevronRef = useRef<THREE.InstancedMesh>(null);
@@ -89,18 +92,21 @@ export function SunShaderMesh({
   useFrame(({ clock }) => {
     const t = reducedMotion ? 0 : clock.getElapsedTime();
     uniforms.uTime.value = t;
+    if (!reducedMotion && sunMeshRef.current) {
+      sunMeshRef.current.rotation.y = t * 0.06;
+    }
     if (!reducedMotion && coronaRef.current) {
-      coronaRef.current.scale.setScalar(1 + Math.sin(t * 2.0) * 0.05);
+      coronaRef.current.scale.setScalar(1 + Math.sin(t * 1.8) * 0.035);
     }
     if (!reducedMotion && shellRef.current) {
       shellRef.current.rotation.y = t * 0.08;
     }
     if (chevronRef.current) {
       chevronSeeds.forEach((c, idx) => {
-        const dist = radius * 1.45 + ((t * 0.55 + c.phase) % 1) * 1.7;
+        const dist = radius * 1.32 + ((t * 0.5 + c.phase) % 1) * 1.5;
         dummy.position.set(Math.cos(c.angle) * dist, c.y, Math.sin(c.angle) * dist);
         dummy.rotation.set(0, -c.angle + Math.PI / 2, Math.PI / 2);
-        dummy.scale.setScalar(0.85);
+        dummy.scale.setScalar(0.58);
         dummy.updateMatrix();
         chevronRef.current!.setMatrixAt(idx, dummy.matrix);
       });
@@ -109,9 +115,9 @@ export function SunShaderMesh({
   });
 
   return (
-    <group position={[0, 0.2, 0]}>
+    <group position={[0, 0.15, 0]}>
       {/* fBm granulation + limb darkening Sun */}
-      <mesh>
+      <mesh ref={sunMeshRef}>
         <sphereGeometry args={[radius, 48, 48]} />
         <shaderMaterial
           uniforms={uniforms}

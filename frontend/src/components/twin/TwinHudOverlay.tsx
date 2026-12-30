@@ -94,14 +94,14 @@ export function Twin3DCallouts({
   return (
     <group>
       {/* SOL Callout with SVG leader line */}
-      <Html position={[0.4, 2.35, 0]} center>
+      <Html position={[0.5, 2.9, 0]} center>
         <div className="hud-3d-callout" style={{ display: "flex", alignItems: "flex-end", gap: 4, pointerEvents: "none" }}>
           <svg width="24" height="22" style={{ overflow: "visible" }}>
-            <polyline points="0,22 10,8 24,8" fill="none" stroke="#fbbf24" strokeWidth="1.2" />
-            <circle cx="0" cy="22" r="2.2" fill="#fbbf24" />
+            <polyline points="0,22 10,8 24,8" fill="none" stroke="#f59e0b" strokeWidth="1" />
+            <circle cx="0" cy="22" r="2.2" fill="#f59e0b" />
           </svg>
-          <div style={leaderCardStyle("rgba(251, 191, 36, 0.55)")}>
-            <div style={{ fontWeight: 700, color: "#fde68a", fontSize: 10.5 }}>SOL · THE SUN</div>
+          <div style={leaderCardStyle("#f59e0b")}>
+            <div style={{ fontWeight: 700, color: "#f59e0b", fontSize: 10.5 }}>SOL · THE SUN</div>
             <div>72h CMEs: {cmes.length > 0 ? cmes72h.length : "feed unavailable"}</div>
             {latA ? (
               <div className="mono">
@@ -118,35 +118,35 @@ export function Twin3DCallouts({
       </Html>
 
       {/* EARTH Callout + Target Hit Probability */}
-      <Html position={[earthPos[0], earthPos[1] - 1.35, earthPos[2]]} center>
+      <Html position={[earthPos[0], earthPos[1] - 1.95, earthPos[2]]} center>
         <div className="hud-3d-callout" style={{ display: "flex", alignItems: "flex-start", gap: 4, pointerEvents: "none" }}>
-          <div style={leaderCardStyle("rgba(76, 201, 240, 0.6)")}>
-            <div style={{ fontWeight: 700, color: "#4cc9f0", fontSize: 10.5 }}>EARTH</div>
+          <div style={leaderCardStyle("#00c8e6")}>
+            <div style={{ fontWeight: 700, color: "#00c8e6", fontSize: 10.5 }}>EARTH</div>
             <div className="mono">
               {earthState
                 ? `${earthState.distance_sun_au.toFixed(2)} AU · ${earthState.speed_kms.toFixed(2)} km/s`
                 : "feed unavailable"}
             </div>
-            <div style={{ color: "#7dd3fc" }}>
-              CME hit prob: <strong>{(ensemble.hit_prob * 100).toFixed(1)}%</strong>
+            <div style={{ color: "#8b9bb0" }}>
+              CME hit prob: <strong style={{ color: "#e6edf3" }}>{(ensemble.hit_prob * 100).toFixed(1)}%</strong>
             </div>
           </div>
           <svg width="24" height="22" style={{ overflow: "visible" }}>
-            <polyline points="0,8 14,8 24,0" fill="none" stroke="#4cc9f0" strokeWidth="1.2" />
-            <circle cx="24" cy="0" r="2.2" fill="#4cc9f0" />
+            <polyline points="0,8 14,8 24,0" fill="none" stroke="#00c8e6" strokeWidth="1" />
+            <circle cx="24" cy="0" r="2.2" fill="#00c8e6" />
           </svg>
         </div>
       </Html>
 
       {/* MARS Callout */}
-      <Html position={[marsPos[0], marsPos[1] + 1.25, marsPos[2]]} center>
+      <Html position={[marsPos[0], marsPos[1] + 1.72, marsPos[2]]} center>
         <div className="hud-3d-callout" style={{ display: "flex", alignItems: "flex-end", gap: 4, pointerEvents: "none" }}>
           <svg width="24" height="22" style={{ overflow: "visible" }}>
-            <polyline points="0,22 10,8 24,8" fill="none" stroke="#fb923c" strokeWidth="1.2" />
-            <circle cx="0" cy="22" r="2.2" fill="#fb923c" />
+            <polyline points="0,22 10,8 24,8" fill="none" stroke="#f59e0b" strokeWidth="1" />
+            <circle cx="0" cy="22" r="2.2" fill="#f59e0b" />
           </svg>
-          <div style={leaderCardStyle("rgba(251, 146, 60, 0.6)")}>
-            <div style={{ fontWeight: 700, color: "#fdba74", fontSize: 10.5 }}>MARS</div>
+          <div style={leaderCardStyle("#f59e0b")}>
+            <div style={{ fontWeight: 700, color: "#f59e0b", fontSize: 10.5 }}>MARS</div>
             <div className="mono">
               {marsState ? `${marsState.distance_sun_au.toFixed(2)} AU` : "1.52 AU"} · orbital path
             </div>

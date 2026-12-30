@@ -54,9 +54,9 @@ function CameraController({
       ];
     }
     const alpha = Math.atan2(earthPos[2], earthPos[0]);
-    const theta = alpha - 1.15;
-    const radius = 16.4;
-    return [Math.cos(theta) * radius, 5.6, Math.sin(theta) * radius];
+    const theta = alpha - 1.18;
+    const radius = 13.6;
+    return [Math.cos(theta) * radius, 3.6, Math.sin(theta) * radius];
   }, [preset, earthPos, marsPos]);
 
   useEffect(() => {
@@ -162,8 +162,8 @@ function EnsembleInstancedPoints({
   if (points.length === 0) return null;
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, points.length]}>
-      <sphereGeometry args={[0.05, 8, 8]} />
-      <meshBasicMaterial />
+      <sphereGeometry args={[0.022, 6, 6]} />
+      <meshBasicMaterial transparent opacity={0.82} />
     </instancedMesh>
   );
 }
@@ -184,31 +184,67 @@ function CmeShell({
   const halfRad = Math.min(Math.PI / 2.2, Math.max(0.1, (halfAngleDeg * Math.PI) / 180));
   const lonRad = (lonDeg * Math.PI) / 180;
   const latRad = (latDeg * Math.PI) / 180;
+  const r50 = scaleRadiusAu(radiusAu.p50, scaleMode);
+  const r95 = scaleRadiusAu(radiusAu.p95, scaleMode);
+  const coneRadius50 = r50 * Math.tan(halfRad);
+  const coneRadius95 = r95 * Math.tan(halfRad);
 
-  const shells = [
-    { r: scaleRadiusAu(radiusAu.p05, scaleMode), color: "#4cc9f0", opacity: 0.16, wireframe: true },
-    { r: scaleRadiusAu(radiusAu.p50, scaleMode), color: "#38bdf8", opacity: 0.16, wireframe: false },
-    { r: scaleRadiusAu(radiusAu.p95, scaleMode), color: "#fb923c", opacity: 0.24, wireframe: true },
-  ];
+  if (r50 <= 0.05) return null;
 
   return (
     <group rotation={[0, lonRad, latRad]}>
-      {shells.map((s, i) => {
-        if (s.r <= 0.05) return null;
-        const coneRadius = s.r * Math.tan(halfRad);
-        return (
-          <mesh key={i} position={[s.r / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <coneGeometry args={[coneRadius, s.r, 28, 1, true]} />
-            <meshBasicMaterial
-              color={s.color}
-              transparent
-              opacity={s.opacity}
-              wireframe={s.wireframe}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        );
-      })}
+      {/* Subtle translucent flat-cyan wedge */}
+      <mesh position={[r50 / 2, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <coneGeometry args={[coneRadius50, r50, 32, 1, true]} />
+        <meshBasicMaterial
+          color="#00c8e6"
+          transparent
+          opacity={0.085}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      {/* Crisp thin outer boundary lines (p95 envelope) */}
+      <Line
+        points={[
+          [0, 0, 0],
+          [r95, 0, coneRadius95],
+        ]}
+        color="#00c8e6"
+        lineWidth={1}
+        transparent
+        opacity={0.55}
+      />
+      <Line
+        points={[
+          [0, 0, 0],
+          [r95, 0, -coneRadius95],
+        ]}
+        color="#00c8e6"
+        lineWidth={1}
+        transparent
+        opacity={0.55}
+      />
+      <Line
+        points={[
+          [0, 0, 0],
+          [r95, coneRadius95, 0],
+        ]}
+        color="#f59e0b"
+        lineWidth={1}
+        transparent
+        opacity={0.45}
+      />
+      <Line
+        points={[
+          [0, 0, 0],
+          [r95, -coneRadius95, 0],
+        ]}
+        color="#f59e0b"
+        lineWidth={1}
+        transparent
+        opacity={0.45}
+      />
     </group>
   );
 }
@@ -296,7 +332,7 @@ export default function TwinCanvasScene({
         scaleMode={scaleMode}
       />
 
-      <SunShaderMesh radius={trueScale ? 0.25 : 1.25} reducedMotion={reducedMotion} />
+      <SunShaderMesh radius={trueScale ? 0.25 : 1.85} reducedMotion={reducedMotion} />
       <EarthPlanetSystem
         position={earthPos}
         moonPos={moonPos}

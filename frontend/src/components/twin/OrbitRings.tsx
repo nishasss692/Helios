@@ -56,15 +56,15 @@ export function OrbitRings({
   return (
     <group>
       {earthPts.length > 1 && (
-        <Line points={earthPts} color="#4cc9f0" lineWidth={2.0} transparent opacity={0.78} />
+        <Line points={earthPts} color="#00c8e6" lineWidth={1.15} transparent opacity={0.68} />
       )}
       {marsPts.length > 1 && (
-        <Line points={marsPts} color="#fb923c" lineWidth={1.8} transparent opacity={0.7} />
+        <Line points={marsPts} color="#b45309" lineWidth={1.1} transparent opacity={0.65} />
       )}
 
       {/* Faint decorative inner ellipses (ILLUSTRATIVE) */}
-      <Line points={decoRing1} color="#4cc9f0" lineWidth={1} transparent opacity={0.22} />
-      <Line points={decoRing2} color="#fbbf24" lineWidth={1} transparent opacity={0.18} />
+      <Line points={decoRing1} color="#00c8e6" lineWidth={0.85} transparent opacity={0.18} />
+      <Line points={decoRing2} color="#f59e0b" lineWidth={0.85} transparent opacity={0.16} />
 
       {/* Tick dots on real orbits */}
       {earthTicks.map((pt, i) => (
