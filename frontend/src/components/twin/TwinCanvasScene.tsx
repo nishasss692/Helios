@@ -33,16 +33,19 @@ function CameraController({
   earthPos,
   marsPos,
   reducedMotion,
+  drawerOpen,
 }: {
   preset: CameraPreset;
   earthPos: [number, number, number];
   marsPos: [number, number, number];
   reducedMotion: boolean;
+  drawerOpen: boolean;
 }) {
   const { camera } = useThree();
   const initializedRef = useRef(false);
   const transitioningRef = useRef(false);
   const targetVec = useMemo(() => new THREE.Vector3(), []);
+  const lookTarget = useMemo(() => new THREE.Vector3(), []);
 
   const basePos = useMemo<[number, number, number]>(() => {
     if (preset === "top") return [0, 21, 0.01];
@@ -61,15 +64,24 @@ function CameraController({
 
   useEffect(() => {
     targetVec.set(...basePos);
+    if (drawerOpen) {
+      // Shift lookAt target along camera-right so the solar system centers in the left open canvas
+      const forward = new THREE.Vector3(-basePos[0], 0, -basePos[2]).normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      lookTarget.copy(right).multiplyScalar(2.4);
+      targetVec.addScaledVector(right, 2.4);
+    } else {
+      lookTarget.set(0, 0, 0);
+    }
     if (!initializedRef.current || reducedMotion) {
       camera.position.copy(targetVec);
-      camera.lookAt(0, 0, 0);
+      camera.lookAt(lookTarget);
       initializedRef.current = true;
       transitioningRef.current = false;
     } else {
       transitioningRef.current = true;
     }
-  }, [camera, basePos, targetVec, reducedMotion]);
+  }, [camera, basePos, targetVec, lookTarget, drawerOpen, reducedMotion]);
 
   useFrame(() => {
     if (!transitioningRef.current) return;
@@ -77,7 +89,7 @@ function CameraController({
     if (camera.position.length() < 10) {
       camera.position.setLength(12);
     }
-    camera.lookAt(0, 0, 0);
+    camera.lookAt(lookTarget);
     if (camera.position.distanceTo(targetVec) < 0.08) {
       camera.position.copy(targetVec);
       transitioningRef.current = false;
@@ -105,24 +117,27 @@ function EnsembleInstancedPoints({
   const baseCoords = useMemo(() => {
     const medianArrH =
       points.reduce((acc, p) => acc + p.arrival_hours, 0) / Math.max(points.length, 1);
+    const phiGolden = 0.61803398875;
     return points.map((pt, idx) => {
       const ratio = medianArrH > 0 ? medianArrH / Math.max(pt.arrival_hours, 1) : 1;
-      const rAu = Math.max(0.15, Math.min(2.2, rMedianAu * ratio));
+      const rAu = Math.max(0.22, Math.min(2.0, rMedianAu * ratio));
       const rScene = scaleRadiusAu(rAu, scaleMode);
       const lonRad = (pt.cme_lon_deg * Math.PI) / 180;
       const latRad = (pt.cme_lat_deg * Math.PI) / 180;
-      const spreadTheta = ((idx % 17) - 8) * (pt.half_angle_deg / 18) * (Math.PI / 180);
-      const spreadPhi = (((idx * 7) % 13) - 6) * (pt.half_angle_deg / 22) * (Math.PI / 180);
-      const theta = lonRad + spreadTheta;
-      const phi = latRad + spreadPhi;
+      // Evenly distributed quasi-random fan across the CME cone
+      const u1 = ((idx * phiGolden) % 1) - 0.5;
+      const u2 = (((idx + 7) * 0.7548776662) % 1) - 0.5;
+      const halfRad = (pt.half_angle_deg * Math.PI) / 180;
+      const theta = lonRad + u1 * halfRad * 1.45;
+      const phi = latRad + u2 * halfRad * 0.65;
       return {
         ux: Math.cos(phi) * Math.cos(theta),
         uy: Math.sin(phi),
         uz: -Math.cos(phi) * Math.sin(theta),
         rScene,
-        scale: pt.is_hit ? 1.1 : 0.72,
+        scale: pt.is_hit ? 0.95 : 0.65,
         phase: (idx * 0.37) % (Math.PI * 2),
-        hex: pt.is_hit ? "#4cc9f0" : pt.is_flank ? "#fb923c" : "#fbbf24",
+        hex: pt.is_hit ? "#00c8e6" : pt.is_flank ? "#f59e0b" : "#94a3b8",
       };
     });
   }, [points, rMedianAu, scaleMode]);
@@ -245,6 +260,20 @@ function CmeShell({
         transparent
         opacity={0.45}
       />
+      {/* Directional instrument vectors radiating inside the CME wedge */}
+      {[-0.5, -0.25, 0, 0.25, 0.5].map((frac, i) => (
+        <Line
+          key={`vec-${i}`}
+          points={[
+            [r50 * 0.22, 0, frac * coneRadius50 * 0.22],
+            [r50 * 0.88, 0, frac * coneRadius50 * 0.88],
+          ]}
+          color="#00c8e6"
+          lineWidth={0.9}
+          transparent
+          opacity={0.35}
+        />
+      ))}
     </group>
   );
 }
@@ -271,6 +300,7 @@ export default function TwinCanvasScene({
   onQualityChange,
   cameraPreset,
   reducedMotion,
+  drawerOpen,
 }: {
   clock: string;
   earthPos: [number, number, number];
@@ -293,6 +323,7 @@ export default function TwinCanvasScene({
   onQualityChange: (q: QualityTier) => void;
   cameraPreset: CameraPreset;
   reducedMotion: boolean;
+  drawerOpen: boolean;
 }) {
   const cmeRadius = useMemo(
     () => interpolatedRadiusAu(activeTrack.track, clock),
@@ -320,6 +351,7 @@ export default function TwinCanvasScene({
         earthPos={earthPos}
         marsPos={marsPos}
         reducedMotion={reducedMotion}
+        drawerOpen={drawerOpen}
       />
 
       {/* Actual deep-space solar system backdrop */}

@@ -135,7 +135,12 @@ export function SunShaderMesh({
       {/* Thin translucent wireframe shell (ILLUSTRATIVE) */}
       <mesh ref={shellRef}>
         <icosahedronGeometry args={[radius * 1.12, 2]} />
-        <meshBasicMaterial color="#fbbf24" wireframe transparent opacity={0.26} />
+        <meshBasicMaterial color="#fbbf24" wireframe transparent opacity={0.22} />
+      </mesh>
+      {/* Flat ecliptic rim ring for Top-down readability */}
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[radius * 1.28, radius * 1.33, 64]} />
+        <meshBasicMaterial color="#f59e0b" transparent opacity={0.55} side={2} />
       </mesh>
 
       {/* Instanced solar-wind chevrons streaming outward (ILLUSTRATIVE) */}

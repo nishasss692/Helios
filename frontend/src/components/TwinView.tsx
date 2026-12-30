@@ -45,6 +45,7 @@ interface TwinViewProps {
   force2D: boolean;
   trueScale: boolean;
   onToggleTrueScale: () => void;
+  drawerOpen?: boolean;
 }
 
 function TwinSvgFallback({
@@ -197,6 +198,7 @@ export function TwinView({
   force2D,
   trueScale,
   onToggleTrueScale,
+  drawerOpen,
 }: TwinViewProps) {
   const webglAvailable = useMemo(() => detectWebGLSupport(), []);
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
@@ -321,6 +323,7 @@ export function TwinView({
             onQualityChange={setQuality}
             cameraPreset={cameraPreset}
             reducedMotion={reducedMotion}
+            drawerOpen={Boolean(drawerOpen)}
           />
         </Suspense>
       ) : (

@@ -160,6 +160,7 @@ export default function App({ initialData }: AppProps) {
           force2D={force2D}
           trueScale={trueScale}
           onToggleTrueScale={() => setTrueScale(!trueScale)}
+          drawerOpen={drawerOpen}
         />
       )}
 
@@ -303,7 +304,69 @@ export default function App({ initialData }: AppProps) {
         </div>
       )}
 
-      {/* Bottom 3-Column Aerospace Telemetry Dock */}
+      {/* Row 2: Main Stage (holds Ops Drawer cleanly above Bottom Dock) */}
+      <div className="hud-main-stage">
+        {data && activeBundle && drawerOpen && (
+          <aside className="hud-ops-drawer" aria-label="Mission Operations">
+            <div style={{ padding: "10px 12px", borderBottom: "1px solid #1e2d3d", flexShrink: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <strong style={{ fontSize: 13 }}>Mission Operations</strong>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <span className={`hud-badge ${activeBundle.run.result.verifier?.passed ? "hud-badge-green" : "hud-badge-amber"}`}>
+                    {activeBundle.run.result.verifier?.passed ? "VERIFIER PASS" : "VERIFIER FAIL"}
+                  </span>
+                  <span style={{ fontSize: 11, color: "#8b9bb0" }}>{activeBundle.run.status}</span>
+                  <button type="button" className="hud-btn" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => setDrawerOpen(false)}>
+                    ×
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="hud-ops-body">
+              {drawerTab === "console" && (
+                <AgentConsoleView
+                  sessionId={data.manifest.session_id}
+                  cmeId={data.manifest.cme_id}
+                  clock={clock}
+                  initialRun={activeBundle.run}
+                  frozenPlanId={activeBundle === data.clock2 ? data.clock1.plan.plan_id : undefined}
+                  demoToolCalls={data.toolCalls}
+                />
+              )}
+
+              {drawerTab === "approval" && (
+                <PlanApprovalView
+                  plan={activeBundle.plan}
+                  diffVsPrior={activeBundle.diff_vs_prior}
+                  acceptedRisks={activeBundle.run.result.accepted_risks ?? []}
+                />
+              )}
+
+              {drawerTab === "timeline" && (
+                <TimelineView
+                  clock={clock}
+                  clocks={data.manifest.clocks}
+                  onSeekClock={handleSeekClock}
+                  riskEarth={activeBundle.risk["earth-demo"].risk}
+                  riskMars={activeBundle.risk["mars-demo"].risk}
+                  geometryMars={data.geometryMars}
+                  plan={activeBundle.plan}
+                  ensemble={activeBundle.ensemble}
+                  observedShocks={data.manifest.observed_shocks}
+                  seeking={seeking}
+                  revealTruthControlled={revealTruth}
+                  hideScrubber
+                />
+              )}
+
+              {drawerTab === "results" && <ResultsView results={data.results} />}
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {/* Row 3: Bottom 3-Column Aerospace Telemetry Dock */}
       {data && activeBundle && (
         <div className="hud-bottom-dock">
           {/* Column 1: Earth-Mars Link Risk */}
@@ -434,66 +497,6 @@ export default function App({ initialData }: AppProps) {
             gIdx={Math.max(0, findNearestIndex(data.geometryMars.timestamps, clock))}
           />
         </div>
-      )}
-
-      {/* Right Floating Mission Operations Drawer */}
-      {data && activeBundle && drawerOpen && (
-        <aside className="hud-ops-drawer" aria-label="Mission Operations">
-          <div style={{ padding: "10px 12px", borderBottom: "1px solid rgba(148,163,184,0.16)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 13 }}>Mission Operations</strong>
-              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <span className={`hud-badge ${activeBundle.run.result.verifier?.passed ? "hud-badge-green" : "hud-badge-amber"}`}>
-                  {activeBundle.run.result.verifier?.passed ? "VERIFIER PASS" : "VERIFIER FAIL"}
-                </span>
-                <span style={{ fontSize: 11, color: "#94a3b8" }}>{activeBundle.run.status}</span>
-                <button type="button" className="hud-btn" style={{ padding: "2px 7px", fontSize: 11 }} onClick={() => setDrawerOpen(false)}>
-                  ×
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="hud-ops-body">
-            {drawerTab === "console" && (
-              <AgentConsoleView
-                sessionId={data.manifest.session_id}
-                cmeId={data.manifest.cme_id}
-                clock={clock}
-                initialRun={activeBundle.run}
-                frozenPlanId={activeBundle === data.clock2 ? data.clock1.plan.plan_id : undefined}
-                demoToolCalls={data.toolCalls}
-              />
-            )}
-
-            {drawerTab === "approval" && (
-              <PlanApprovalView
-                plan={activeBundle.plan}
-                diffVsPrior={activeBundle.diff_vs_prior}
-                acceptedRisks={activeBundle.run.result.accepted_risks ?? []}
-              />
-            )}
-
-            {drawerTab === "timeline" && (
-              <TimelineView
-                clock={clock}
-                clocks={data.manifest.clocks}
-                onSeekClock={handleSeekClock}
-                riskEarth={activeBundle.risk["earth-demo"].risk}
-                riskMars={activeBundle.risk["mars-demo"].risk}
-                geometryMars={data.geometryMars}
-                plan={activeBundle.plan}
-                ensemble={activeBundle.ensemble}
-                observedShocks={data.manifest.observed_shocks}
-                seeking={seeking}
-                revealTruthControlled={revealTruth}
-                hideScrubber
-              />
-            )}
-
-            {drawerTab === "results" && <ResultsView results={data.results} />}
-          </div>
-        </aside>
       )}
     </div>
   );

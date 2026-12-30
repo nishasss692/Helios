@@ -6,17 +6,18 @@ interface ResultsViewProps {
 
 export function ResultsView({ results }: ResultsViewProps) {
   return (
-    <section aria-label="Benchmark Results">
+    <section aria-label="Benchmark Results" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="helios-card">
         <h3>Benchmark Results Status</h3>
         <div
           style={{
-            padding: 12,
-            borderRadius: 8,
+            padding: "8px 10px",
+            borderRadius: 4,
             border: `1px solid ${results.has_final_2024 ? "#22c55e" : "#f59e0b"}`,
-            background: results.has_final_2024 ? "rgba(34,197,94,0.12)" : "rgba(245,158,11,0.12)",
-            color: results.has_final_2024 ? "#86efac" : "#fde68a",
-            fontSize: 13,
+            background: "#05080d",
+            color: results.has_final_2024 ? "#22c55e" : "#f59e0b",
+            fontSize: 12,
+            lineHeight: 1.4,
           }}
         >
           {results.has_final_2024 ? "● " : "▲ "}
@@ -27,14 +28,14 @@ export function ResultsView({ results }: ResultsViewProps) {
       <div className="helios-card">
         <h3>Committed Results Files ({results.files.length})</h3>
         {results.files.length === 0 ? (
-          <div style={{ fontSize: 13, color: "#94a3b8" }}>
+          <div style={{ fontSize: 12, color: "#8b9bb0", lineHeight: 1.45 }}>
             No summary files committed under <code>docs/results/</code> yet. Validation numbers below come from TRAIN 2022–2023 only.
           </div>
         ) : (
           results.files.map((f) => (
-            <div key={f.filename} style={{ marginBottom: 12 }}>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{f.filename}</div>
-              <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, background: "#020617", padding: 10, borderRadius: 6 }}>
+            <div key={f.filename} style={{ marginBottom: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>{f.filename}</div>
+              <pre style={{ whiteSpace: "pre-wrap", fontSize: 11, background: "#05080d", padding: 8, borderRadius: 4, border: "1px solid #1e2d3d" }}>
                 {typeof f.content === "string" ? f.content : JSON.stringify(f.content, null, 2)}
               </pre>
             </div>
@@ -49,7 +50,7 @@ export function ResultsView({ results }: ResultsViewProps) {
             <tr>
               <th>Split</th>
               <th>HELIOS vs Naive (on_time_utility)</th>
-              <th>Oracle–Naive Gap Captured</th>
+              <th>Oracle–Naive Gap</th>
             </tr>
           </thead>
           <tbody>
@@ -69,9 +70,9 @@ export function ResultsView({ results }: ResultsViewProps) {
 
       <div className="helios-card">
         <h3>Known Limitations</h3>
-        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7, color: "#cbd5e1" }}>
+        <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, lineHeight: 1.55, color: "#e6edf3" }}>
           {results.limitations.map((lim, i) => (
-            <li key={i}>{lim}</li>
+            <li key={i} style={{ marginBottom: 4 }}>{lim}</li>
           ))}
         </ul>
       </div>
