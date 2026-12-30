@@ -1252,6 +1252,9 @@ def create_app(
 
 app = create_app()
 
+# Cache for Mangum adapter to avoid re-instantiation on every request in AWS Lambda.
+_mangum_handler: Any = None
+
 
 def handler(event: dict[str, Any], context: Any, repo: HeliosRepository | None = None) -> Any:
     """AWS Lambda entrypoint: handles async helios_run_id events (queued only) and HTTP API events."""
@@ -1274,6 +1277,11 @@ def handler(event: dict[str, Any], context: Any, repo: HeliosRepository | None =
         )
         return {"status": "ok", "run_id": run_id}
 
-    from mangum import Mangum  # pragma: no cover
+    # Lazy-load and cache Mangum adapter to optimize performance and cold starts.
+    global _mangum_handler
+    if _mangum_handler is None:
+        from mangum import Mangum  # pragma: no cover
 
-    return Mangum(app)(event, context)  # pragma: no cover
+        _mangum_handler = Mangum(app, lifespan="off")  # pragma: no cover
+
+    return _mangum_handler(event, context)

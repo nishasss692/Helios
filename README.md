@@ -60,16 +60,10 @@ Built with an obsidian dot-grid mission-control layout, left sidebar navigation,
 
 ### 60-Second Demo Walkthrough
 
-![HELIOS Solar System Digital Twin](docs/figures/ui-flat-1920x1080.png)
-
-![HELIOS Top-Down View & Mission Operations Drawer](docs/figures/ui-results-topdown-1920x1080.png)
-
 1. **0–15 s (`Twin`)**: Open the app in demo mode (`VITE_DEMO_MODE=1`) at `2023-11-23T19:00:00Z`. Note the always-visible banner (`Synthetic jobs. Heuristic risk weights. Mode: latency`), Sun–Earth–Mars geometry, CME `p05`/`p50`/`p95` cones, ~500 instanced points, and Earth–Mars link. Toggle `Distance scale: compressed` ↔ `linear` and `Renderer: 3D WebGL` ↔ `2D SVG`.
 2. **15–30 s (`Timeline`)**: Switch to **Timeline** and click `2023-11-25T06:30Z (STEREO-A Latency)` (or drag the scrubber). Verify the real Earth shock (`2023-11-25T07:59Z`) stays hidden before the clock; check **Reveal truth (hindsight)** to see it flagged as `[HINDSIGHT — AFTER CLOCK]`.
 3. **30–45 s (`Agent Console`)**: Switch to **Agent Console** to inspect the 16-event trace (`Trigger -> Watcher -> Forecaster -> Planner <-> RedTeam/Verifier -> Briefer -> Escalation`), the Red Team `AVOIDABLE` classification on `disturbance_36h`, and click any highlighted value in the **Operator Brief** to open the **Tool Call Drawer**.
 4. **45–60 s (`Plan & Approval` & `Results`)**: Switch to **Plan & Approval** to review the plan diff (`plan_1fa5ef8a13f0405b vs plan_a0656fc415ea07fb`) and the `"Agents cannot approve plans"` governance note, then finish on **Results** for the 2022–2023 validation summary.
-
-Visual QA screenshots and fixed layout issues are documented in [docs/figures/README.md](docs/figures/README.md).
 
 ---
 
